@@ -454,6 +454,33 @@ export function PrioritySelect({
   );
 }
 
+/**
+ * The difficulty readout, shrunk to one line and pinned to the top of the
+ * screen. The full panel is the best thing on the goal builder and it used to
+ * sit below two dozen controls, so it was never visible while you were making
+ * the choices that drive it.
+ */
+export function DifficultyBar({ difficulty }: { difficulty: ReturnType<typeof assessDifficulty> }) {
+  const tone =
+    difficulty.level === 'Gentle' || difficulty.level === 'Moderate'
+      ? 'good'
+      : difficulty.level === 'High'
+        ? 'warn'
+        : 'bad';
+  const conflicts = difficulty.conflicts.filter((c) => c.severity === 'conflict').length;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[12px] font-semibold text-[var(--text-soft)]">Difficulty</span>
+      <Chip tone={tone}>{difficulty.level}</Chip>
+      <span className="text-[11.5px] text-[var(--text-soft)] truncate">
+        {conflicts === 0
+          ? 'nothing fights itself'
+          : `${conflicts} thing${conflicts === 1 ? '' : 's'} pulling against each other`}
+      </span>
+    </div>
+  );
+}
+
 export function DifficultyPanel({
   difficulty,
   children,

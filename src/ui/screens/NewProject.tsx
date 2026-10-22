@@ -1,15 +1,21 @@
 /**
  * NEW PROJECT
  *
- * Four ways to start:
- *   - the two preset projects, which teach two very different parts of the game
- *   - a completely custom breed standard
- *   - a designer cross, where you pick two real breeds and chase a look
+ * There used to be seven choices on this screen, with Free play (the version
+ * of the game with the game removed) in the first slot and the preset the
+ * game itself calls "the gentlest start" third. There are three now, and the
+ * two that lead somewhere are the two things a player actually wants:
+ *
+ *   One special dog  — a colour, a tail, blue eyes. Chase a single animal.
+ *   A breed of your own — build a line that produces it reliably.
+ *   Just mess about  — free play, nothing scored.
+ *
+ * The five old breed-shaped starts live behind the second one.
  */
 
 import { useMemo, useState } from 'react';
 import { Button, Card, Chip, Section } from '../components';
-import { DifficultyPanel, StandardFields, useStandardEditor } from '../StandardEditor';
+import { DifficultyBar, DifficultyPanel, StandardFields, useStandardEditor } from '../StandardEditor';
 import {
   type BreedStandard,
   HEARTHDOG,
@@ -26,7 +32,7 @@ import { createProject } from '../../game/project';
 import { saveProject } from '../../game/storage';
 import { assessEstablishment } from '../../game/analytics';
 
-type Mode = 'choose' | 'custom' | 'designer' | 'purebred' | 'sandbox';
+type Mode = 'choose' | 'breedMenu' | 'custom' | 'designer' | 'purebred' | 'sandbox';
 
 export function NewProject({
   onCreated,
@@ -35,7 +41,8 @@ export function NewProject({
 }: {
   onCreated: (id: string) => void;
   onCancel: () => void;
-  onLab: () => void;
+  /** Opens the Lab, optionally as the first step of a project of that kind. */
+  onLab: (goal?: 'breed' | 'oneDog') => void;
 }) {
   const [mode, setMode] = useState<Mode>('choose');
 
@@ -67,62 +74,34 @@ export function NewProject({
     );
   }
 
-  return (
-    <div className="paper min-h-full">
-      <div className="safe-top" />
-      <div className="max-w-lg mx-auto px-4 pt-4 pb-24">
-        <button onClick={onCancel} className="text-[13px] text-[var(--text-faint)] mb-4">
-          ‹ Back
-        </button>
+  if (mode === 'breedMenu') {
+    return (
+      <div className="paper min-h-full">
+        <div className="safe-top" />
+        <div className="max-w-lg mx-auto px-4 pt-4 pb-24">
+          <button onClick={() => setMode('choose')} className="text-[13px] text-[var(--text-soft)] mb-4">
+            ‹ Back
+          </button>
 
-        <h1 className="display text-[26px] font-semibold leading-tight mb-5">
-          What are you trying to create?
-        </h1>
+          <h1 className="display text-[26px] font-semibold leading-tight mb-2">A breed of your own</h1>
+          <p className="text-[13px] text-[var(--text-soft)] leading-relaxed mb-5">
+            Five ways in. The first is the one to pick if you have never played before — it comes with
+            a goal already written and the game telling you what to do next.
+          </p>
 
-        <Section title="Just play">
-          <PresetCard
-            title="Free play"
-            tagline="No standard, no scores, no advice"
-            body="Any breeds, a pair of each, nothing judged. See what comes out."
-            bullets={[]}
-            onStart={() => setMode('sandbox')}
-            action="Choose breeds"
-          />
-        </Section>
-
-        <Section title="Preset projects">
           <PresetCard
             title="Hearthdog"
-            tagline="Medium family companion"
-            body="A calm, low-shedding family dog. The gentlest start."
+            tagline="Start here"
+            body="A calm, low-shedding family dog, 30–50 lb. The goal is written for you and the advice is switched on."
             bullets={['30–50 lb', 'Low shedding', 'Steady temperament']}
             onStart={() => start('Hearthdog', structuredClone(HEARTHDOG))}
           />
           <PresetCard
             title="Mousie"
             tagline="Tiny cold-weather vermin hunter"
-            body="A tiny mouser that is calm indoors. Harder: drive and calm pull against each other."
+            body="A tiny mouser that is calm indoors. More interesting: drive and calm pull against each other."
             bullets={['10–18 lb', 'Dense coat', 'Prey drive + calm']}
             onStart={() => start('Mousie', structuredClone(MOUSIE))}
-          />
-        </Section>
-
-        <Section title="Build your own">
-          <PresetCard
-            title="The Lab"
-            tagline="Start from the features, not the breeds"
-            body="Tick the features, watch the dog appear, see which breeds carry the genes."
-            bullets={[]}
-            onStart={onLab}
-            action="Open the Lab"
-          />
-          <PresetCard
-            title="Custom breed"
-            tagline="Define every goal yourself"
-            body="Set every goal and how much it matters."
-            bullets={[]}
-            onStart={() => setMode('custom')}
-            action="Open the builder"
           />
           <PresetCard
             title="Purebred with a twist"
@@ -140,7 +119,64 @@ export function NewProject({
             onStart={() => setMode('designer')}
             action="Choose breeds"
           />
-        </Section>
+          <PresetCard
+            title="Write the goal yourself"
+            tagline="Every characteristic, and how much it matters"
+            body="The long way round: set a target for each characteristic and say how much you care about each one."
+            bullets={[]}
+            onStart={() => setMode('custom')}
+            action="Open the goal builder"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="paper min-h-full">
+      <div className="safe-top" />
+      <div className="max-w-lg mx-auto px-4 pt-4 pb-24">
+        <button onClick={onCancel} className="text-[13px] text-[var(--text-soft)] mb-4">
+          ‹ Back
+        </button>
+
+        <h1 className="display text-[26px] font-semibold leading-tight mb-5">
+          What are you trying to create?
+        </h1>
+
+        <PresetCard
+          title="One special dog"
+          tagline="A rare colour, odd markings, blue eyes"
+          body="Pick out the dog you want, feature by feature, then go and breed it. You have won the moment a single puppy turns out to be it — no population to build, no standard to maintain."
+          bullets={['One animal', 'Tick what you want', 'Finished when it appears']}
+          onStart={() => onLab('oneDog')}
+          action="Design the dog"
+        />
+
+        <PresetCard
+          title="A breed of your own"
+          tagline="A whole line that produces it reliably"
+          body="The long game: get your whole kennel producing the dog you described, generation after generation, without wrecking the gene pool. Comes with presets if you would rather not write a goal from scratch."
+          bullets={['Hearthdog', 'Mousie', 'Designer cross', '+2 more']}
+          onStart={() => setMode('breedMenu')}
+          action="Choose a starting point"
+        />
+
+        <PresetCard
+          title="Just mess about"
+          tagline="No standard, no scores, no advice"
+          body="A roomy kennel, a pair of every breed you pick, and nothing judged. Cross whatever you like and see what comes out."
+          bullets={[]}
+          onStart={() => setMode('sandbox')}
+          action="Choose breeds"
+        />
+
+        <button
+          onClick={() => onLab()}
+          className="w-full text-left mt-2 px-1 py-3 text-[12.5px] text-[var(--text-soft)] leading-relaxed"
+        >
+          Not sure yet? Open <b>the Lab</b> to play with features and genes without starting anything ›
+        </button>
       </div>
     </div>
   );
@@ -202,21 +238,66 @@ function CustomBuilder({
     )} lb.`,
   };
 
+  /**
+   * How many goals the player has actually set. The builder opens with one
+   * size goal filled in as an example, so tapping straight through used to
+   * create a project whose only requirement was "be a medium-sized dog" —
+   * which every founder already meets. The first screen said "average puppy
+   * 100" at generation one, and there was nothing left to play.
+   */
+  const realGoals = useMemo(() => {
+    const goals = [...Object.values(standard.traitGoals), ...Object.values(standard.derivedGoals)].filter(
+      (g) => g && g.priority > 0,
+    ).length;
+    const extras = [standard.coatGoal, standard.earGoal, standard.tailGoal, standard.colorGoal].filter(
+      (g) => g && g.priority > 0,
+    ).length;
+    return goals + extras;
+  }, [standard]);
+  const tooEasy = realGoals < 2;
+
   return (
     <div className="paper min-h-full">
       <div className="safe-top" />
+
+      {/* The difficulty readout follows you down the page. */}
+      <div className="sticky top-0 z-10 bg-[var(--bg)]/95 backdrop-blur border-b border-[var(--line)]">
+        <div className="max-w-lg mx-auto px-4 py-2 flex items-center justify-between gap-3">
+          <button onClick={onBack} className="text-[13px] text-[var(--text-soft)] flex-none">
+            ‹ Back
+          </button>
+          <DifficultyBar difficulty={difficulty} />
+        </div>
+      </div>
+
       <div className="max-w-lg mx-auto px-4 pt-4 pb-32">
-        <button onClick={onBack} className="text-[13px] text-[var(--text-faint)] mb-4">
-          ‹ Back
-        </button>
-        <h1 className="display text-[24px] font-semibold mb-4">Breed goal builder</h1>
+        <h1 className="display text-[24px] font-semibold mb-1">Breed goal builder</h1>
+        <p className="text-[13px] text-[var(--text-soft)] leading-relaxed mb-4">
+          Say what you want for each characteristic and how much you care. Anything left on
+          "Don't care" is ignored completely — including by the difficulty warnings above.
+        </p>
 
         <StandardFields state={state} setState={setState} />
 
         <DifficultyPanel difficulty={difficulty} />
 
-        <Button full onClick={() => onStart(finished.name, finished)} className="mt-4">
-          Create this project
+        {tooEasy && (
+          <div className="card p-3 mt-4 border-rust/50">
+            <p className="text-[13px] leading-relaxed">
+              <b>This goal has nothing in it yet.</b> With only {realGoals === 0 ? 'no goals' : 'one goal'}{' '}
+              set, your very first founders already meet it — the project would open as finished, with
+              nothing to breed toward. Set at least two things you care about above.
+            </p>
+          </div>
+        )}
+
+        <Button
+          full
+          disabled={tooEasy}
+          onClick={() => onStart(finished.name, finished)}
+          className="mt-4"
+        >
+          {tooEasy ? 'Set a couple of goals first' : 'Create this project'}
         </Button>
       </div>
     </div>

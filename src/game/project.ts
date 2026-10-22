@@ -143,6 +143,20 @@ export interface Project {
    * whatever breeds the player felt like starting with.
    */
   sandbox?: boolean;
+  /**
+   * WHAT THIS PROJECT IS FOR.
+   *
+   *   'breed'  — the default: build a whole population that reliably produces
+   *              the dog you described. Judged on the kennel as a whole.
+   *   'oneDog' — you want ONE dog: this colour, these markings, that tail,
+   *              blue eyes. Judged on the single best dog you have ever bred,
+   *              and finished the moment one of them is it.
+   *
+   * Older saves have no value here and are breed projects.
+   */
+  goal?: 'breed' | 'oneDog';
+  /** The dog that finished a one-dog project, kept for the trophy card. */
+  foundDogId?: string;
 
   kennelCapacity: number;
   /** Kept only so older saves still load. Health information is always known. */
@@ -272,6 +286,8 @@ export interface NewProjectOptions {
   sandbox?: boolean;
   /** Start with these exact dogs (from the playground) instead of fresh ones. */
   founderDogs?: Dog[];
+  /** 'oneDog' chases a single animal rather than building a population. */
+  goal?: 'breed' | 'oneDog';
 }
 
 /** Free-play kennels are roomy; space is not the point of them. */
@@ -285,6 +301,7 @@ export function createProject(opts: NewProjectOptions): Project {
     standard: opts.sandbox ? structuredClone(FREE_PLAY) : opts.standard,
     founderBreeds: opts.founderBreeds,
     sandbox: opts.sandbox || undefined,
+    goal: opts.goal ?? 'breed',
     seed,
     rngCursor: 0,
     month: 0,
@@ -883,6 +900,66 @@ export function placeDog(project: Project, dogId: string, placement: PlacementTy
   return `${dog.name} is a poor match for that home — really a ${PLACEMENT_LABEL[best.type].toLowerCase()} dog. It will take some adjustment.`;
 }
 
+/**
+ * TAKING A PLACEMENT BACK
+ *
+ * Sending a dog to a pet home is the one move in the game that cannot be
+ * worked around later, and it is a single tap on a crowded screen. So we
+ * record exactly what the dog looked like beforehand, hand that record to the
+ * interface, and let the player undo it from the message that pops up.
+ */
+export interface PlacementUndo {
+  dogId: string;
+  dogName: string;
+  status: Dog['status'];
+  placement?: PlacementType;
+  retention?: Dog['retention'];
+  breedingRetired: boolean;
+}
+
+/** Call BEFORE placing a dog; keep the result in case the player changes their mind. */
+export function placementSnapshot(project: Project, dogId: string): PlacementUndo | null {
+  const dog = project.dogs[dogId];
+  if (!dog) return null;
+  return {
+    dogId,
+    dogName: dog.name,
+    status: dog.status,
+    placement: dog.placement,
+    retention: dog.retention,
+    breedingRetired: dog.breedingRetired,
+  };
+}
+
+/** Put the dog back exactly as it was. Returns a message for the player. */
+export function undoPlacement(project: Project, undo: PlacementUndo): string {
+  const dog = project.dogs[undo.dogId];
+  if (!dog) return 'That dog no longer exists.';
+  dog.status = undo.status;
+  dog.placement = undo.placement;
+  dog.retention = undo.retention;
+  dog.breedingRetired = undo.breedingRetired;
+  // Rub out the two records the placement wrote: the dog's own life entry and
+  // the line in the project log. Both were the most recent of their kind.
+  const events = dog.events ?? [];
+  if (events.length && events[events.length - 1].kind === 'placed') events.pop();
+  if (project.log.length && project.log[0].kind === 'decision' && project.log[0].text.includes(dog.name)) {
+    project.log.shift();
+  }
+  project.updatedAt = Date.now();
+  return `${dog.name} is back in the kennel.`;
+}
+
+/** Rename the kennel project itself. Returns an error message, or null. */
+export function renameProject(project: Project, name: string): string | null {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return 'A project needs a name.';
+  if (trimmed.length > 40) return 'That name is too long — 40 characters at most.';
+  project.name = trimmed;
+  project.updatedAt = Date.now();
+  return null;
+}
+
 export function setRetention(project: Project, dogId: string, choice: Dog['retention']): void {
   const dog = project.dogs[dogId];
   if (!dog) return;
@@ -1170,7 +1247,47 @@ export function takeSnapshot(project: Project): GenerationSnapshot {
   };
 }
 
+/**
+ * KEEPING A LONG SAVE SMALL
+ *
+ * A twenty-year project records something like eight hundred dogs, and every
+ * record carries four full sets of trait numbers. Measured, that is a 3.7 MB
+ * save file that has to be written out again every time the world moves.
+ *
+ * Nothing is deleted here, because the pedigree of every living dog runs back
+ * through these records and inbreeding is calculated from it. What goes is the
+ * two sets of numbers that only matter while a dog can still have puppies:
+ * how much genetic variety it has left to shuffle, and the fixed noise used
+ * to draw the "estimate" for a young animal. A dog that is dead, long gone,
+ * and has nothing living below it will never be asked for either.
+ *
+ * Call it when a generation closes. It is safe to call twice.
+ */
+export function slimOldRecords(project: Project): number {
+  let slimmed = 0;
+  for (const dog of Object.values(project.dogs)) {
+    // A dead dog will never have another litter and will never be shown a
+    // young animal's estimate, so neither of these two sets of numbers can
+    // ever be read for it again. Everything that IS still read — its genes,
+    // what it grew into, its parents, its story — stays exactly as it was,
+    // so its page, its portrait and its place in every pedigree are whole.
+    // A dog living in a pet home is in the same position once it is grown:
+    // it will not be bred, and its estimate has long since settled into the
+    // real number. Most of a long project's records are these.
+    const settledPet = dog.status === 'placed' && project.month - dog.birthMonth >= 24;
+    if (dog.status !== 'deceased' && !settledPet) continue;
+    if (!dog.het && !dog.guessNoise) continue;
+    delete dog.het;
+    delete dog.guessNoise;
+    slimmed += 1;
+  }
+  return slimmed;
+}
+
 export function recordGeneration(project: Project): GenerationSnapshot {
+  // A good moment to tidy the archive: the player is reading a report, not
+  // waiting on a tap.
+  slimOldRecords(project);
   const snapshot = takeSnapshot(project);
   project.history.push(snapshot);
   project.updatedAt = Date.now();

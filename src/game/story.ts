@@ -108,15 +108,27 @@ export function checkMilestones(project: Project): Milestone[] {
     add('firstLitter', 'The first litter', `${project.dogs[first.damId]?.name ?? 'A female'} and ${project.dogs[first.sireId]?.name ?? 'a male'} produced the first puppies of the ${project.standard.name}. Everything after this descends from a decision you made.`, first.puppyIds.slice(0, 4));
   }
 
-  // First home-bred dog to meet the standard.
+  // First home-bred dog to meet the standard. In a one-dog chase this is not
+  // a milestone on the way to something — it is the whole project, finished.
+  const quest = project.goal === 'oneDog';
   const firstMeets = bred.find((d) => d.status === 'kennel' && ageMonths(d, project.month) >= 12 && scoreDog(d, project.standard).meetsStandard);
   if (firstMeets) {
-    add('firstMeets', 'The first one that fits', `${firstMeets.name} is the first dog you bred yourself that meets the ${project.standard.name} standard. Until now the standard was a description. Now it is a dog.`, [firstMeets.id]);
+    if (quest) {
+      add(
+        'firstMeets',
+        `${firstMeets.name} is the dog`,
+        `You set out to make one particular dog, and ${firstMeets.name} is it — every must-have on your list, in one animal, out of your own breeding. Nothing takes this away from you now. Found a breed on ${firstMeets.name} if you want more of them, or keep going and see if you can do it twice.`,
+        [firstMeets.id],
+      );
+    } else {
+      add('firstMeets', 'The first one that fits', `${firstMeets.name} is the first dog you bred yourself that meets the ${project.standard.name} standard. Until now the standard was a description. Now it is a dog.`, [firstMeets.id]);
+    }
   }
 
-  // Standard compliance thresholds.
+  // Standard compliance thresholds. A one-dog chase is not trying to get a
+  // percentage of the kennel anywhere, so these would only be noise.
   const snap = takeSnapshot(project);
-  if (snap.populationSize >= 4) {
+  if (!quest && snap.populationSize >= 4) {
     for (const pct of [25, 50, 75]) {
       if (snap.percentMeetingStandard >= pct) {
         add(`meets${pct}`, `${pct}% of the kennel meets the standard`, pct === 25
@@ -141,11 +153,11 @@ export function checkMilestones(project: Project): Milestone[] {
   }
 
   // Five generations.
-  if (project.generation >= 5) add('gen5', 'Five generations', 'Five generations of the ' + project.standard.name + '. The founders are mostly gone; what remains is what you chose to keep.');
-  if (project.generation >= 10) add('gen10', 'Ten generations', 'Ten generations. Most breeds that exist today did not get this far with this much care.');
+  if (!quest && project.generation >= 5) add('gen5', 'Five generations', 'Five generations of the ' + project.standard.name + '. The founders are mostly gone; what remains is what you chose to keep.');
+  if (!quest && project.generation >= 10) add('gen10', 'Ten generations', 'Ten generations. Most breeds that exist today did not get this far with this much care.');
 
-  // Established.
-  const status = assessEstablishment(project);
+  // Established. (A one-dog project's finish is the milestone above.)
+  const status = quest ? { established: false } : assessEstablishment(project);
   if (status.established) {
     const best = activeDogs(project)
       .slice()

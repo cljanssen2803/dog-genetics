@@ -2,8 +2,15 @@
  * THE LAB
  *
  * Tick the features you want; watch the dog appear; find out which breeds
- * carry the parts and what the genes are doing. Then, if you like it, start
- * the breeding project with those breeds as founders.
+ * carry the parts and what the genes are doing. Then, if you like it, take it
+ * into a real kennel — as either of the two things a player might want:
+ *
+ *   ONE DOG   — you want this exact animal. Rare colour, odd tail, blue eyes.
+ *               Finished the moment a single puppy turns out to be it.
+ *   A BREED   — you want a line that reliably produces dogs like this.
+ *               Finished when the kennel as a whole does it.
+ *
+ * Same wish list, same genetics, different finish line.
  */
 
 import { useMemo, useState } from 'react';
@@ -22,6 +29,7 @@ import {
   LAB_BY_KEY,
   LAB_GROUP_LABEL,
   type LabGroup,
+  asOneDogWish,
   buildDraft,
   buildStandard,
   estimateGenerations,
@@ -67,7 +75,16 @@ function exampleOf(breedKey: string): Dog {
   });
 }
 
-export function Lab({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string) => void }) {
+export function Lab({
+  goal,
+  onBack,
+  onCreated,
+}: {
+  /** Set when the Lab was opened as the first step of a project. */
+  goal?: 'breed' | 'oneDog';
+  onBack: () => void;
+  onCreated: (id: string) => void;
+}) {
   const [selected, setSelected] = useState<string[]>([]);
   const [seed, setSeed] = useState(4242);
   const [name, setName] = useState('');
@@ -98,9 +115,15 @@ export function Lab({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
   const bestSingle = singles[0];
   const pairWins = !!bestPair && (!bestSingle || bestPair.fit > bestSingle.fit + 0.08);
 
-  const start = async () => {
+  const start = async (kind: 'breed' | 'oneDog') => {
     setStarting(true);
-    const project = createProject({ name: name.trim() || 'Lab design', standard, founderBreeds: plan });
+    const project = createProject({
+      name: name.trim() || (kind === 'oneDog' ? 'My dog' : 'Lab design'),
+      // In a one-dog chase every ticked box is a requirement, not a leaning.
+      standard: kind === 'oneDog' ? asOneDogWish(standard) : standard,
+      founderBreeds: plan,
+      goal: kind,
+    });
     await saveProject(project, assessEstablishment(project).standardisation);
     onCreated(project.id);
   };
@@ -149,8 +172,9 @@ export function Lab({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
 
       <div className="max-w-lg mx-auto px-4 pt-4 pb-32">
         <p className="text-[13px] text-[var(--text-soft)] leading-relaxed mb-4">
-          Tick what you want. The dog above changes as you go, and below it the Lab works out which
-          breeds carry the parts and what the genes are doing.
+          {goal === 'oneDog'
+            ? 'Tick what you want in your dog. The dog above changes as you go, and below it the Lab works out which breeds carry the parts and how the genes get there.'
+            : 'Tick what you want. The dog above changes as you go, and below it the Lab works out which breeds carry the parts and what the genes are doing.'}
         </p>
 
         {notes.length > 0 && (
@@ -270,17 +294,43 @@ export function Lab({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
                 <div className="display text-[22px] font-semibold">
                   {estimate.generations <= 1 ? 'A generation or two' : `About ${estimate.generations} generations`}
                 </div>
+                {goal === 'oneDog' && (
+                  <p className="text-[12.5px] text-[var(--text-soft)] leading-relaxed mt-1">
+                    That is how long it takes to breed these reliably. Getting <em>one</em> dog with the
+                    lot is usually quicker — you only need the dice to come up once.
+                  </p>
+                )}
                 <p className="text-[12.5px] text-[var(--text-soft)] leading-relaxed mt-1">{estimate.why}</p>
               </Card>
               <DifficultyPanel difficulty={difficulty} />
             </Section>
 
-            <Button full onClick={() => void start()} disabled={starting || plan.length === 0} className="mt-2">
-              Start this project with {plan.map((k) => BREED_BY_KEY[k].name).join(' and ')}
-            </Button>
-            <p className="text-[11.5px] text-[var(--text-faint)] mt-2 text-center leading-relaxed">
-              The wish list becomes your breed standard and those breeds become your founders. You can
-              revise the standard later from the Project tab.
+            {goal !== 'breed' && (
+              <Button full onClick={() => void start('oneDog')} disabled={starting || plan.length === 0} className="mt-2">
+                Go and breed this dog
+              </Button>
+            )}
+            {goal !== 'oneDog' && (
+              <Button
+                full
+                tone={goal === 'breed' ? 'primary' : 'secondary'}
+                onClick={() => void start('breed')}
+                disabled={starting || plan.length === 0}
+                className="mt-2"
+              >
+                Breed a whole line like this
+              </Button>
+            )}
+            <p className="text-[11.5px] text-[var(--text-soft)] mt-2 text-center leading-relaxed">
+              Either way you start with {plan.map((k) => BREED_BY_KEY[k].name).join(' and ')} founders and
+              this wish list as your goal.
+              {goal === undefined && (
+                <>
+                  {' '}
+                  <b>One dog</b> is finished the moment a single puppy is it; <b>a whole line</b> is
+                  finished when your kennel reliably produces them.
+                </>
+              )}
             </p>
           </>
         )}

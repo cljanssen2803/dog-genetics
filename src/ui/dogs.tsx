@@ -48,12 +48,14 @@ import { useUi } from './UiContext';
 import { FoundBreedSheet } from './screens/BreedGallery';
 import { Sparkles } from 'lucide-react';
 import {
-  PLACEMENT_LABEL,
   ancestorInfluenceFor,
   placeDog,
+  PLACEMENT_LABEL,
   placementFit,
+  placementSnapshot,
   renameDog,
   setRetention,
+  undoPlacement,
 } from '../game/project';
 import type { PlacementType } from '../engine/dog';
 
@@ -143,8 +145,15 @@ export function DogDetailSheet({
   const sire = dog.sireId ? project.dogs[dog.sireId] : undefined;
   const dam = dog.damId ? project.dogs[dog.damId] : undefined;
 
+  /**
+   * Placing a dog is the only move in the game that cannot be worked around
+   * later, and it is one tap. So we photograph the dog first and offer the
+   * photograph back as an Undo in the message that follows.
+   */
   const doPlace = (placement: PlacementType) => {
-    say(placeDog(project, dog.id, placement));
+    const undo = placementSnapshot(project, dog.id);
+    const message = placeDog(project, dog.id, placement);
+    say(message, undo ? { label: 'Undo', onPress: () => { say(undoPlacement(project, undo)); refresh(); } } : undefined);
     refresh();
     onClose();
   };
@@ -543,7 +552,7 @@ export function DogDetailSheet({
             </div>
           </Section>}
 
-          <Section title="Place in a pet home" subtitle="This removes the dog from your kennel permanently.">
+          <Section title="Place in a pet home" subtitle="This takes the dog out of your kennel. You get one chance to undo it straight afterwards.">
             <div className="card p-3">
               {placementFit(dog).map((fit, index) => (
                 <div key={fit.type} className="flex items-center gap-3 py-2 border-b border-[var(--line)] last:border-0">
@@ -597,7 +606,16 @@ export function DogDetailSheet({
                 full
                 onClick={() => {
                   dog.breedingRetired = true;
-                  say(`${dog.name} has been retired from breeding.`);
+                  project.updatedAt = Date.now();
+                  say(`${dog.name} has been retired from breeding.`, {
+                    label: 'Undo',
+                    onPress: () => {
+                      dog.breedingRetired = false;
+                      project.updatedAt = Date.now();
+                      say(`${dog.name} is back in the breeding pool.`);
+                      refresh();
+                    },
+                  });
                   refresh();
                 }}
               >
@@ -750,7 +768,11 @@ function GenotypeTable({ dog }: { dog: Dog }) {
                 <span className="text-[12px] font-mono text-[var(--text-soft)]">
                   BV {def.logScale ? Math.exp(bv).toFixed(1) : bv.toFixed(1)} · obs{' '}
                   {def.logScale ? Math.exp(observed).toFixed(1) : observed.toFixed(1)} · spread ±
-                  {def.logScale ? (Math.exp(dog.het[trait]) - 1).toFixed(2) : dog.het[trait].toFixed(1)}
+                  {!dog.het
+                    ? 'n/a'
+                    : def.logScale
+                      ? (Math.exp(dog.het[trait]) - 1).toFixed(2)
+                      : dog.het[trait].toFixed(1)}
                 </span>
               </div>
             );

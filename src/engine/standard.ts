@@ -63,6 +63,28 @@ export const DERIVED_LABEL: Record<DerivedKey, string> = {
   waterResistance: 'Water resistance',
 };
 
+/**
+ * A GOAL THAT NAMES A GENE
+ *
+ * Most wishes are about a measurement ("30–50 lb") or a look the game works
+ * out from several genes ("curly", "chocolate"). A few are neither: blue eyes,
+ * ticking, short legs. Each is one gene, it either shows or it does not, and
+ * there was no way to ask for it — ticking "Blue eyes" in the Lab used to add
+ * precisely nothing to the project's goal, so the thing the player had asked
+ * for was never scored, never advised on, and never celebrated.
+ *
+ * `needed` is how many copies it takes to show: 1 for a dominant like blue
+ * eyes, 2 for a recessive.
+ */
+export interface GeneGoal {
+  locus: string;
+  allele: string;
+  /** What to call it on a dog's card: "blue eyes", "short legs". */
+  label: string;
+  needed: 1 | 2;
+  priority: Priority;
+}
+
 export interface BreedStandard {
   name: string;
   /** One or two sentences describing the dog, shown at the top of the project. */
@@ -74,6 +96,8 @@ export interface BreedStandard {
   tailGoal?: { types: TailType[]; priority: Priority };
   /** Free-text colour wish. Scored loosely, mostly for flavour. */
   colorGoal?: { text: string; priority: Priority };
+  /** Single genes the player asked for by name. See GeneGoal. */
+  geneGoals?: GeneGoal[];
   /** How harshly inherited disease is punished. */
   healthPriority: Priority;
 }
@@ -177,6 +201,50 @@ export const COLOUR_GENES: { word: RegExp; locus: string; allele: string; label:
   { word: /\btan\b|points/, locus: 'locusA', allele: 'at', label: 'tan points' },
   { word: /white|piebald|pied/, locus: 'locusS', allele: 'sp', label: 'piebald' },
 ];
+
+/**
+ * HOW CLOSE IS THIS DOG'S COLOUR TO WHAT WAS ASKED FOR?
+ *
+ * Colour wishes are free text ("blue merle with blue eyes", "chocolate and
+ * tan"), so they have to be read rather than looked up. Two things used to go
+ * wrong:
+ *
+ *   · Eye colour was never checked at all, because it is not part of a
+ *     dog's colour name. A wish for BLUE EYES was ticked by any dog with the
+ *     word "blue" in its coat — so a brown-eyed blue merle counted.
+ *   · A single matching word satisfied the whole wish. Ask for three things
+ *     and getting one of them scored full marks.
+ *
+ * So: the eye part of the wish is pulled out and checked against the eyes,
+ * the rest against the coat, and the result is the FRACTION satisfied. A dog
+ * halfway there scores halfway, which keeps the number climbing while you
+ * breed without ever claiming you have arrived.
+ */
+export function colourMatch(wish: string, color: { name: string; eyeName: string }): number {
+  const want = wish.toLowerCase().trim();
+  if (want.length === 0) return 1;
+  const coat = color.name.toLowerCase();
+  const eyes = color.eyeName.toLowerCase();
+  const parts: boolean[] = [];
+
+  // "blue eyes", "amber eyes" — about the eyes, not the coat.
+  let rest = want;
+  const eyeWish = want.match(/([a-z-]+)\s+eyes?\b/);
+  if (eyeWish) {
+    rest = want.replace(eyeWish[0], ' ');
+    const asked = eyeWish[1];
+    parts.push(eyes.includes(asked) || asked.includes(eyes));
+  }
+
+  const SKIP = new Set(['and', 'with', 'the', 'eyes', 'eye', 'coat', 'dog', 'some', 'any']);
+  for (const word of rest.split(/[\s,;]+/)) {
+    if (word.length < 3 || SKIP.has(word)) continue;
+    parts.push(coat.includes(word));
+  }
+
+  if (parts.length === 0) return 1;
+  return parts.filter(Boolean).length / parts.length;
+}
 
 /** The genes a colour wish (free text) needs, deduplicated. */
 export function colourGenesFor(text: string): { locus: string; allele: string; label: string }[] {
@@ -308,6 +376,10 @@ export function scoreDog(
     });
     weightedSum += (hit ? 1 : 0.2) * weight;
     weightTotal += weight;
+    // Ear and tail goals used to be scored but never counted toward "meets
+    // the standard", unlike every other kind of goal. So a dog could be
+    // declared a perfect fit while visibly having the wrong ears.
+    if (standard.earGoal.priority >= 3 && !hit) meets = false;
   }
 
   if (standard.tailGoal && standard.tailGoal.priority > 0) {
@@ -324,37 +396,64 @@ export function scoreDog(
     });
     weightedSum += (hit ? 1 : 0.2) * weight;
     weightTotal += weight;
+    if (standard.tailGoal.priority >= 3 && !hit) meets = false;
   }
 
   if (standard.colorGoal && standard.colorGoal.priority > 0) {
     const color = resolveColor(dog.genotype);
     const wanted = standard.colorGoal.text.toLowerCase().trim();
-    const hit =
-      wanted.length === 0 ||
-      wanted.split(/[\s,]+/).some((word) => word.length > 2 && color.name.toLowerCase().includes(word));
+    const fraction = colourMatch(wanted, color);
+    const hit = fraction >= GOAL_HIT;
     const weight = PRIORITY_WEIGHT[standard.colorGoal.priority];
     // Breeding value gives credit for CARRYING the genes the colour needs —
     // a chocolate carrier is most of the way to a chocolate puppy. Without
     // this the planner could never see a carrier's worth, and a colour that
     // nobody shows yet could never be bred toward.
-    let colourScore = hit ? 1 : 0.25;
+    let colourScore = Math.max(0.25, fraction);
     if (!hit && useBreedingValue) {
       const needed = colourGenesFor(wanted);
       if (needed.length > 0) {
         const carried = needed.filter((g) => dog.genotype[g.locus]?.includes(g.allele)).length;
-        colourScore = 0.25 + 0.55 * (carried / needed.length);
+        colourScore = Math.max(colourScore, 0.25 + 0.55 * (carried / needed.length));
       }
     }
     breakdown.push({
       key: 'color',
       label: 'Colour',
-      actual: color.name,
+      actual: hit ? `${color.name}, ${color.eyeName} eyes` : `${color.name}, ${color.eyeName} eyes — not what you asked for`,
       score: colourScore,
       priority: standard.colorGoal.priority,
       weight,
     });
     weightedSum += colourScore * weight;
     weightTotal += weight;
+    // A colour marked "Very high" is the thing the project is about — a
+    // purebred's twist, or the whole point of a one-dog chase. A dog that
+    // does not have it has not met the standard, whatever else it is.
+    // Lower priorities stay advisory, exactly as before.
+    if (standard.colorGoal.priority >= 4 && !hit) meets = false;
+  }
+
+  // --- Named genes ---------------------------------------------------------
+  for (const gene of standard.geneGoals ?? []) {
+    if (gene.priority === 0) continue;
+    const have = copies(dog.genotype, gene.locus, gene.allele);
+    const shows = have >= gene.needed;
+    const weight = PRIORITY_WEIGHT[gene.priority];
+    // Carrying one copy of a recessive is real progress toward a puppy that
+    // shows it, so the breeding-value view gives most of the credit for it.
+    const score = shows ? 1 : useBreedingValue && have > 0 ? 0.7 : have > 0 ? 0.3 : 0.1;
+    breakdown.push({
+      key: `gene:${gene.locus}:${gene.allele}`,
+      label: gene.label.charAt(0).toUpperCase() + gene.label.slice(1),
+      actual: shows ? 'Yes' : have > 0 ? 'Carries it, does not show it' : 'No',
+      score,
+      priority: gene.priority,
+      weight,
+    });
+    weightedSum += score * weight;
+    weightTotal += weight;
+    if (gene.priority >= 3 && !shows) meets = false;
   }
 
   // --- Health --------------------------------------------------------------

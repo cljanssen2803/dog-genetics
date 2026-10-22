@@ -11,7 +11,8 @@
 import { LOCUS_BY_KEY } from '../engine/loci';
 import { TRAITS, type PolyTrait, sizeToPounds } from '../engine/traits';
 import { resolveCoat } from '../engine/phenotype';
-import { DERIVED_LABEL, type DerivedKey } from '../engine/standard';
+import { DERIVED_LABEL, type DerivedKey, GOAL_HIT, scoreDog } from '../engine/standard';
+import { type Dog, ageMonths } from '../engine/dog';
 import {
   type GenerationSnapshot,
   type Project,
@@ -257,6 +258,10 @@ export interface EstablishmentStatus {
  * population that reliably reproduces itself without falling apart.
  */
 export function assessEstablishment(project: Project): EstablishmentStatus {
+  // A one-dog project is not trying to become a breed, so none of the
+  // population measures below mean anything for it. It has its own scorecard.
+  if (project.goal === 'oneDog') return assessQuest(project);
+
   const snapshot = takeSnapshot(project);
   const population = breedingPopulation(project);
 
@@ -314,6 +319,117 @@ export function assessEstablishment(project: Project): EstablishmentStatus {
     standardisation: Math.round((met / criteria.length) * 100),
     criteria,
   };
+}
+
+/**
+ * ONE DOG, NOT A BREED
+ *
+ * Some projects are not about founding anything. The player wants a single
+ * animal: that colour, those markings, a ring tail, blue eyes. So the
+ * scorecard is a shopping list instead of a population report.
+ *
+ * Each line is one wish. A line is ticked as soon as ANY dog in the project
+ * has it — which is the useful thing to know, because it tells you the gene
+ * is in your kennel and the job is now to get them all into one animal. The
+ * project is finished when a single dog has the lot.
+ */
+export function assessQuest(project: Project): EstablishmentStatus {
+  const all = Object.values(project.dogs);
+  // Only dogs old enough for their adult size and temperament to be real.
+  // A six-week-old puppy's numbers are a guess, and a win built on a guess
+  // would be taken away again a few months later.
+  const grown = all.filter((d) => ageMonths(d, project.month) >= 12);
+
+  // The list of wishes does not depend on which dog we look at, so any dog
+  // will do to read the shape of the standard off.
+  const shape = all.length ? scoreDog(all[0], project.standard).breakdown : [];
+  if (shape.length === 0) {
+    return { established: false, standardisation: 0, criteria: [] };
+  }
+
+  const scored = grown.map((dog) => ({ dog, score: scoreDog(dog, project.standard) }));
+
+  // Has anyone actually done it?
+  //
+  // It has to be a dog the player BRED. Buying in an Australian Shepherd that
+  // is already a blue-eyed merle is not making one, and without this a
+  // project could be finished before its first litter.
+  const winner = scored.find((x) => x.score.meetsStandard && x.dog.sireId && x.dog.damId);
+  if (winner && !project.foundDogId) project.foundDogId = winner.dog.id;
+
+  // Once a dog has done it, the list is about that dog and nobody else. A
+  // wish list crediting four different dogs, next to a card saying "Ophelia
+  // is the dog", would leave a player wondering which to believe.
+  if (winner) {
+    return {
+      established: true,
+      standardisation: 100,
+      criteria: winner.score.breakdown.map((row) => ({
+        label: row.label,
+        // The standard's own bar: inside the range you said you would accept.
+        // Being inside the narrower range you PREFERRED is better than that,
+        // and worth saying out loud.
+        met: row.score >= 0.35,
+        detail:
+          row.score >= GOAL_HIT
+            ? `${winner.dog.name}: ${row.actual}.`
+            : `${winner.dog.name}: ${row.actual} — inside what you said you would accept, not what you preferred.`,
+      })),
+    };
+  }
+
+  const criteria: EstablishmentCriterion[] = shape.map((row) => {
+    const holders = scored.filter(
+      (x) => (x.score.breakdown.find((b) => b.key === row.key)?.score ?? 0) >= GOAL_HIT,
+    );
+    // Name one of the player's own dogs where there is one: "Rosehip has it"
+    // reads very differently from "the Aussie you bought has it".
+    const holder = holders.find((x) => x.dog.sireId && x.dog.damId) ?? holders[0];
+    const own = holder && holder.dog.sireId && holder.dog.damId;
+    return {
+      label: row.label,
+      met: !!holder,
+      detail: holder
+        ? `${holder.dog.name} has it (${holder.score.breakdown.find((b) => b.key === row.key)?.actual})${
+            own ? '' : ' — brought in, not bred'
+          }.`
+        : 'Nobody in the kennel has this yet.',
+    };
+  });
+
+  // Progress counts the best dog the player bred.
+  const bestOwn = scored
+    .filter((x) => x.dog.sireId && x.dog.damId)
+    .reduce<{ dog: Dog; score: ReturnType<typeof scoreDog> } | null>(
+      (top, x) => (!top || x.score.goalsHit > top.score.goalsHit ? x : top),
+      null,
+    );
+  // Only your own dogs move the bar. Founders that happen to tick a box are
+  // shown on the wish list as "brought in, not bred", but a project cannot
+  // read 95% before a single litter has been born.
+  const raw =
+    bestOwn && bestOwn.score.goalsTotal > 0
+      ? Math.round((bestOwn.score.goalsHit / bestOwn.score.goalsTotal) * 100)
+      : 0;
+  // Held below 100 until a dog of your own actually has the lot.
+  return { established: false, standardisation: Math.min(raw, 95), criteria };
+}
+
+/** The dog that has come closest to a one-dog project's wish list. */
+export function closestDog(project: Project): { dog: Dog; goalsHit: number; goalsTotal: number } | null {
+  type Row = { dog: Dog; goalsHit: number; goalsTotal: number };
+  let best: Row | null = null;
+  let bestOwn: Row | null = null;
+  for (const dog of Object.values(project.dogs)) {
+    if (ageMonths(dog, project.month) < 12) continue;
+    const score = scoreDog(dog, project.standard);
+    if (score.goalsTotal === 0) continue;
+    const row = { dog, goalsHit: score.goalsHit, goalsTotal: score.goalsTotal };
+    if (!best || score.goalsHit > best.goalsHit) best = row;
+    if (dog.sireId && dog.damId && (!bestOwn || score.goalsHit > bestOwn.goalsHit)) bestOwn = row;
+  }
+  // A dog you bred is the one worth showing; a founder only until then.
+  return bestOwn ?? best;
 }
 
 /**

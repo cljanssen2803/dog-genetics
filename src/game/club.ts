@@ -10,8 +10,21 @@
  * club is pleased) or HOLD THEIR LINE (nothing changes, the club sulks —
  * and comes round later if the dogs prove the point).
  *
- * Nothing here touches the standard by itself. A proposal sits in
- * `project.club.proposals` as pending until the player answers it.
+ * BOTH ANSWERS HAVE TO BE WORTH GIVING. Resisting used to be strictly better
+ * than following in every case: a small, temporary reputation dip followed by
+ * a guaranteed larger payback, against a reward that came bundled with your
+ * goalposts moving. So two things changed:
+ *
+ *   · Following opens the club's own stud book. A good, unrelated dog from
+ *     the club's kennels is offered to you on the spot — the one thing
+ *     holding your line cannot get you.
+ *   · Following can be taken back. The old standard is kept on the proposal,
+ *     so if the new goal turns out not to suit your dogs you can drop the
+ *     fashion again from the club's page. Trying something is no longer a
+ *     decision you are stuck with.
+ *
+ * Nothing here punishes either choice more than it used to. A proposal sits
+ * in `project.club.proposals` as pending until the player answers it.
  */
 
 import { Rng, hashString } from '../engine/rng';
@@ -28,7 +41,7 @@ import {
   resolveEars,
   resolveTail,
 } from '../engine/phenotype';
-import { type Project, activeDogs, addLog, breedingPopulation, takeSnapshot } from './project';
+import { type Project, activeDogs, addLog, breedingPopulation, searchOutsideDogs, takeSnapshot } from './project';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -63,6 +76,12 @@ export interface ClubProposal {
   answeredMonth?: number;
   /** Set when a resisted fashion later blew over and the club came round. */
   vindicated?: boolean;
+  /**
+   * The standard as it was before this fashion was followed, so following can
+   * be undone. Stored on the proposal rather than held in memory, because the
+   * player may well change their mind three sessions later.
+   */
+  revert?: BreedStandard;
 }
 
 export interface ClubState {
@@ -130,17 +149,77 @@ export function answerClub(project: Project, proposal: ClubProposal, follow: boo
   live.answeredMonth = project.month;
   if (follow) {
     live.status = 'followed';
+    // Keep the old standard so the player can drop the fashion again later.
+    live.revert = structuredClone(project.standard);
     project.standard = applyFashion(project.standard, live.change);
     project.reputation = (project.reputation ?? 0) + 8;
+    // The club's own stud book opens: a good, unrelated dog, offered now.
+    const gift = clubGiftDog(project);
     addLog(project, 'decision', `Followed the club: ${live.title.toLowerCase()}. ${live.effect}`);
     project.updatedAt = Date.now();
-    return 'The standard has changed. Every dog has been re-scored.';
+    return gift
+      ? `The standard has changed and every dog has been re-scored. The club has also opened its stud book to you — ${gift.name} is waiting in Find an outside dog. You can drop this fashion again later from the club's page.`
+      : "The standard has changed. Every dog has been re-scored. You can drop this fashion again later from the club's page.";
   }
   live.status = 'resisted';
   project.reputation = Math.max(0, (project.reputation ?? 0) - 4);
   addLog(project, 'decision', `Held the line against the club: ${live.title.toLowerCase()}. The standard is unchanged.`);
   project.updatedAt = Date.now();
   return 'You kept your standard. The club noticed — and may come round.';
+}
+
+/**
+ * A fashion you followed and have gone off. The standard goes back to what it
+ * was; the reputation you earned for following stays, because you did follow.
+ * The club does not re-offer the same fashion.
+ */
+export function dropFashion(project: Project, proposalId: string): string {
+  const live = project.club?.proposals.find((p) => p.id === proposalId);
+  if (!live || live.status !== 'followed' || !live.revert) {
+    return 'That fashion cannot be dropped.';
+  }
+  project.standard = live.revert;
+  live.status = 'resisted';
+  live.revert = undefined;
+  addLog(project, 'decision', `Dropped the fashion: ${live.title.toLowerCase()}. The standard is back to what it was.`);
+  project.updatedAt = Date.now();
+  return 'Your old standard is back, and every dog has been re-scored against it.';
+}
+
+/** Fashions the player followed and could still change their mind about. */
+export function droppableFashions(project: Project): ClubProposal[] {
+  return (project.club?.proposals ?? []).filter((p) => p.status === 'followed' && p.revert);
+}
+
+/**
+ * The reward for following: a dog from the club's own kennels, put straight
+ * into the outside-dog list. Deliberately good and deliberately unrelated —
+ * holding your line can never produce one of these.
+ */
+function clubGiftDog(project: Project) {
+  const mine = breedingPopulation(project);
+  // Whichever sex the kennel is shorter of, so the gift is always useful.
+  const females = mine.filter((d) => d.sex === 'F').length;
+  const sex: 'M' | 'F' = females * 2 < mine.length ? 'F' : 'M';
+  // The club breeds YOUR breed, so the gift should look like one of yours.
+  // Fall back to whatever most of the kennel came from when the project has
+  // no recorded founder breeds, rather than handing over a village dog.
+  const counts = new Map<string, number>();
+  for (const dog of mine) {
+    if (dog.originBreed) counts.set(dog.originBreed, (counts.get(dog.originBreed) ?? 0) + 1);
+  }
+  const commonest = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const breedKey = project.founderBreeds?.[0] ?? commonest;
+  const found = searchOutsideDogs(
+    project,
+    breedKey ? { kind: 'breed', breedKey, sex } : { kind: 'random', sex },
+    1,
+  );
+  const gift = found[0];
+  if (!gift) return null;
+  gift.breedLabel = `${gift.breedLabel} (club stud book)`;
+  // searchOutsideDogs already parks its results in project.candidates.
+  return gift;
 }
 
 // ---------------------------------------------------------------------------
@@ -152,8 +231,10 @@ export function answerClub(project: Project, proposal: ClubProposal, follow: boo
  * arrived, and a note if a fashion the player resisted has since blown over.
  */
 export function afterGenerationClosed(project: Project): { proposal: ClubProposal | null; vindication: string | null } {
-  // Free play has no standard for a club to argue about.
-  if (project.sandbox) return { proposal: null, vindication: null };
+  // Free play has no standard for a club to argue about, and a one-dog chase
+  // has no breed: a club rewriting your goal halfway would be nonsense when
+  // the goal IS the point.
+  if (project.sandbox || project.goal === 'oneDog') return { proposal: null, vindication: null };
   const club = (project.club ??= { proposals: [], nextAt: FIRST_AT });
   const closed = project.history.length;
   if (closed < club.nextAt) return { proposal: null, vindication: null };

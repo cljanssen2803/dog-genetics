@@ -437,18 +437,48 @@ export function Sheet({
 // Small helpers
 // ---------------------------------------------------------------------------
 
-export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {
+/**
+ * A button the message at the bottom of the screen can carry — almost always
+ * an Undo, for a move that would otherwise be permanent.
+ */
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+
+export function Toast({
+  message,
+  action,
+  onDone,
+}: {
+  message: string | null;
+  action?: ToastAction;
+  onDone: () => void;
+}) {
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(onDone, 3200);
+    // A message with an Undo in it needs longer: the player has to read it,
+    // realise they did not mean to, and reach the button.
+    const timer = setTimeout(onDone, action ? 8000 : 3200);
     return () => clearTimeout(timer);
-  }, [message, onDone]);
+  }, [message, action, onDone]);
 
   if (!message) return null;
   return (
     <div className="fixed left-1/2 -translate-x-1/2 bottom-24 z-[60] fade-in px-4 w-full max-w-sm">
-      <div className="rounded-xl bg-[var(--text)] text-[var(--bg)] px-4 py-3 text-[13px] font-medium shadow-lg text-center leading-snug">
-        {message}
+      <div className="rounded-xl bg-[var(--text)] text-[var(--bg)] px-4 py-3 text-[13px] font-medium shadow-lg leading-snug flex items-center gap-3">
+        <span className={action ? 'flex-1 text-left' : 'flex-1 text-center'}>{message}</span>
+        {action && (
+          <button
+            onClick={() => {
+              action.onPress();
+              onDone();
+            }}
+            className="flex-none rounded-lg border-2 border-[var(--bg)] px-3 py-1.5 text-[12.5px] font-bold uppercase tracking-wide"
+          >
+            {action.label}
+          </button>
+        )}
       </div>
     </div>
   );

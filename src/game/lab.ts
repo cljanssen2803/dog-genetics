@@ -22,7 +22,7 @@ import type { Genotype } from '../engine/loci';
 import { QUIRKS } from '../engine/quirks';
 import { type EarType, type TailType } from '../engine/phenotype';
 import { type PolyTrait, poundsToSize } from '../engine/traits';
-import { type BreedStandard, type Goal, type Priority, blankStandard } from '../engine/standard';
+import { type BreedStandard, type GeneGoal, type Goal, type Priority, blankStandard } from '../engine/standard';
 
 export type LabGroup = 'size' | 'coat' | 'colour' | 'markings' | 'build' | 'ears' | 'tail' | 'temperament';
 
@@ -112,6 +112,13 @@ const g = (priority: Priority, low: number, high: number, aLow: number, aHigh: n
   acceptableLow: aLow,
   acceptableHigh: aHigh,
 });
+
+/** Add a named-gene goal to a standard, without duplicating it. */
+function wantGene(standard: BreedStandard, gene: GeneGoal) {
+  standard.geneGoals ??= [];
+  if (standard.geneGoals.some((g) => g.locus === gene.locus && g.allele === gene.allele)) return;
+  standard.geneGoals.push(gene);
+}
 
 function setPair(draft: Draft, locus: string, a: string, b = a) {
   draft.genotype[locus] = [a, b];
@@ -676,7 +683,9 @@ const markingFeatures: LabFeature[] = [
     apply: (d) => {
       setPair(d, 'blueEyes', 'Be', 'be');
     },
-    goal: () => {},
+    goal: (s) => {
+      wantGene(s, { locus: 'blueEyes', allele: 'Be', label: 'blue eyes', needed: 1, priority: 3 });
+    },
   },
   {
     key: 'ticking',
@@ -691,7 +700,10 @@ const markingFeatures: LabFeature[] = [
       setPair(d, 'ticking', 'T');
       setPair(d, 'locusS', 'sp');
     },
-    goal: () => {},
+    goal: (s) => {
+      wantGene(s, { locus: 'ticking', allele: 'T', label: 'ticking in the white', needed: 1, priority: 3 });
+      wantGene(s, { locus: 'locusS', allele: 'sp', label: 'white to show it on', needed: 2, priority: 2 });
+    },
   },
 ];
 
@@ -706,7 +718,9 @@ const buildFeatures: LabFeature[] = [
     apply: (d) => {
       setPair(d, 'chondro', 'Cd', 'cd');
     },
-    goal: () => {},
+    goal: (s) => {
+      wantGene(s, { locus: 'chondro', allele: 'Cd', label: 'short legs', needed: 1, priority: 3 });
+    },
   },
   {
     key: 'flatFace',
@@ -1055,9 +1069,49 @@ export function buildDraft(selected: string[]): Draft {
 
 export function buildStandard(selected: string[], name: string): BreedStandard {
   const standard = blankStandard(name || 'Lab design');
+  // A blank standard comes with an example size goal filled in (25–45 lb).
+  // If the player did not tick a size they never asked for one, so it goes
+  // away entirely rather than quietly becoming a requirement they have to
+  // meet — which in a one-dog chase it would.
+  if (!selected.some((k) => LAB_BY_KEY[k]?.group === 'size')) {
+    delete standard.traitGoals.size;
+  }
   for (const key of selected) LAB_BY_KEY[key]?.goal(standard);
   standard.vision = selected.map((k) => LAB_BY_KEY[k]?.label.toLowerCase()).filter(Boolean).join(', ');
   return standard;
+}
+
+/**
+ * THE SAME WISH LIST, READ AS "I WANT THIS DOG"
+ *
+ * In a breed project a wish is a direction to push a population in, so a
+ * moderate priority is right: you want most of your dogs mostly like this.
+ * In a one-dog chase every box you ticked is a thing the dog must have, or
+ * you have not got the dog you asked for. So the goals the player set are
+ * lifted to "High", and the colour — which in the Lab is only ever
+ * "Moderate" — becomes the requirement it plainly is. Without this a chase
+ * for a lilac dog could be won by a black one.
+ *
+ * Nothing new is added. Anything left alone stays left alone.
+ */
+export function asOneDogWish(standard: BreedStandard): BreedStandard {
+  const wish: BreedStandard = structuredClone(standard);
+  const lift = (p: Priority): Priority => (p > 0 && p < 3 ? 3 : p);
+
+  for (const [key, goal] of Object.entries(wish.traitGoals)) {
+    if (goal) wish.traitGoals[key as keyof typeof wish.traitGoals] = { ...goal, priority: lift(goal.priority) };
+  }
+  for (const [key, goal] of Object.entries(wish.derivedGoals)) {
+    if (goal) wish.derivedGoals[key as keyof typeof wish.derivedGoals] = { ...goal, priority: lift(goal.priority) };
+  }
+  if (wish.coatGoal) wish.coatGoal = { ...wish.coatGoal, priority: lift(wish.coatGoal.priority) };
+  if (wish.earGoal) wish.earGoal = { ...wish.earGoal, priority: lift(wish.earGoal.priority) };
+  if (wish.tailGoal) wish.tailGoal = { ...wish.tailGoal, priority: lift(wish.tailGoal.priority) };
+  // Colour is matched on words rather than measured, so it needs the top
+  // level to count toward "this is the dog".
+  if (wish.colorGoal && wish.colorGoal.priority > 0) wish.colorGoal = { ...wish.colorGoal, priority: 4 };
+  wish.geneGoals = (wish.geneGoals ?? []).map((g) => ({ ...g, priority: lift(g.priority) }));
+  return wish;
 }
 
 // ---------------------------------------------------------------------------

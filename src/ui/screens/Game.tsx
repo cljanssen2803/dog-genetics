@@ -34,7 +34,7 @@ import {
   kennelCount,
   recordGeneration,
 } from '../../game/project';
-import { buildGenerationReport, type GenerationReport } from '../../game/analytics';
+import { assessQuest, buildGenerationReport, closestDog, type GenerationReport } from '../../game/analytics';
 import { Tutorial } from '../Tutorial';
 import { ShowSheet } from './ShowSheet';
 import { ExpertSheet } from './ExpertSheet';
@@ -213,7 +213,7 @@ export function Game({ onExit }: { onExit: () => void }) {
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`flex-1 py-1.5 flex flex-col items-center gap-1 rounded-xl border-2 ${on ? 'border-[var(--ink)] text-[var(--on-world)] btn-3d' : 'border-transparent text-[var(--text-faint)]'}`}
+                className={`flex-1 py-1.5 flex flex-col items-center gap-1 rounded-xl border-2 ${on ? 'border-[var(--ink)] text-[var(--on-world)] btn-3d' : 'border-transparent text-[var(--text-soft)]'}`}
                 style={on ? { background: 'var(--world)' } : undefined}
               >
                 <t.icon size={22} strokeWidth={on ? 2.6 : 1.8} />
@@ -224,7 +224,8 @@ export function Game({ onExit }: { onExit: () => void }) {
           {/* Time: the one control that moves the calendar. */}
           <button
             onClick={advanceToEvent}
-            className="flex-1 py-1.5 flex flex-col items-center gap-1 rounded-xl bg-coral text-[var(--color-paper)] btn-3d border-2 border-[var(--ink)]"
+            className="flex-1 py-1.5 flex flex-col items-center gap-1 rounded-xl text-[var(--color-paper)] btn-3d border-2 border-[var(--ink)]"
+            style={{ background: 'var(--color-coral-deep)' }}
             aria-label="Advance time"
           >
             <FastForward size={22} strokeWidth={2.2} />
@@ -346,6 +347,7 @@ export function Game({ onExit }: { onExit: () => void }) {
             refresh();
           }}
           onGoTo={(t) => setTab(t as Tab)}
+          quest={project.goal === 'oneDog'}
         />
       )}
     </div>
@@ -374,10 +376,12 @@ function TodayTab({
 }) {
   const { project, refresh, say } = useGame();
   const sandbox = !!project.sandbox;
+  const [lookAt, setLookAt] = useState<Dog | null>(null);
   const step = useMemo(() => nextStep(project), [project, project.month, project.rngCursor, project.pregnancies.length]);
   const doStep = () => {
     const a = step.action;
-    if (a.kind === 'evaluate') onGoTab('puppies');
+    if (a.kind === 'look') setLookAt(project.dogs[a.dogId] ?? null);
+    else if (a.kind === 'evaluate') onGoTab('puppies');
     else if (a.kind === 'makeRoom') onGoTab('kennel');
     else if (a.kind === 'advance') {
       if (a.months) onAdvance(a.months);
@@ -385,7 +389,8 @@ function TodayTab({
     } else if (a.kind === 'wait') onAdvanceToEvent();
     else if (a.kind === 'closeGeneration') onCloseGeneration();
     else if (a.kind === 'club') onClub(a.proposal);
-    else if (a.kind === 'outcross') onGoTab('breed', a.carrying ? { outside: a.carrying } : 'outside');
+    else if (a.kind === 'outcross')
+      onGoTab('breed', a.carrying ? { outside: a.carrying } : a.sex ? { outsideSex: a.sex } : 'outside');
     else if (a.kind === 'breed') {
       if (a.plan.pairings.length === 1 && !a.plan.pairings[0].alternative) {
         const p = a.plan.pairings[0];
@@ -415,7 +420,7 @@ function TodayTab({
     <div className="px-4 pb-28 pt-3">
       {!sandbox && (
         <div className="card tilt-l mb-6 p-4 relative overflow-visible" style={{ background: 'var(--world-soft)' }}>
-          <span className="absolute -top-3 -left-2 ribbon !text-[12px] !py-0.5 !px-2 !rotate-[-4deg]" style={{ background: 'var(--color-coral)' }}>Do this next</span>
+          <span className="absolute -top-3 -left-2 ribbon !text-[12px] !py-0.5 !px-2 !rotate-[-4deg]" style={{ background: 'var(--color-coral-deep)' }}>Do this next</span>
           <div className="display text-[24px] leading-[1.05] mt-2 mb-2" style={{ fontVariationSettings: "'opsz' 96, 'SOFT' 100" }}>{step.title}</div>
           <p className="text-[13px] text-[var(--text-soft)] leading-relaxed mb-3">{step.detail}</p>
           <Button full onClick={doStep}>
@@ -472,6 +477,9 @@ function TodayTab({
         </Card>
       )}
 
+      {/* A one-dog chase has a shopping list instead of a breed to build. */}
+      {project.goal === 'oneDog' && <WishList onOpenDog={setLookAt} />}
+
       {!sandbox && (
         <Card className="mb-4">
           <div className="text-[13px] font-semibold">{project.standard.name}</div>
@@ -485,7 +493,82 @@ function TodayTab({
         <span>Breed book, shows, expert, standard, trends</span>
         <ChevronRight size={16} className="text-[var(--text-faint)]" />
       </button>
+
+      <DogDetailSheet dog={lookAt} onClose={() => setLookAt(null)} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The wish list: a one-dog project's whole scoreboard
+// ---------------------------------------------------------------------------
+
+/**
+ * One line per wish, ticked as soon as ANY dog in the kennel has it — because
+ * once the gene is in the building, the job becomes getting the whole set into
+ * a single animal. The dog that has got closest is shown at the top.
+ */
+function WishList({ onOpenDog }: { onOpenDog: (dog: Dog) => void }) {
+  const { project } = useGame();
+  // Not memoised: both of these read state the engine changes in place, and
+  // they only look at the grown dogs in the kennel, so recomputing on render
+  // is cheaper than getting a stale answer.
+  const status = assessQuest(project);
+  const closest = closestDog(project);
+  const found = project.foundDogId ? project.dogs[project.foundDogId] : undefined;
+
+  return (
+    <Section title={found ? 'You did it' : 'Your wish list'} subtitle={found ? undefined : 'Ticked as soon as any dog in the kennel has it.'}>
+      {found ? (
+        <Card className="mb-3 border-[var(--brand)]">
+          <button onClick={() => onOpenDog(found)} className="w-full text-left flex items-center gap-3">
+            <DogPortrait dog={found} size={76} />
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-semibold text-rust-deep">★ The dog you were after</div>
+              <div className="display text-[17px] font-semibold truncate">{found.name}</div>
+              <p className="text-[12px] text-[var(--text-soft)] leading-snug mt-0.5">
+                Every must-have, in one animal. Open {found.name} and you can found a breed on them.
+              </p>
+            </div>
+          </button>
+        </Card>
+      ) : (
+        closest && (
+          <Card className="mb-3">
+            <button onClick={() => onOpenDog(closest.dog)} className="w-full text-left flex items-center gap-3">
+              <DogPortrait dog={closest.dog} size={64} />
+              <div className="flex-1 min-w-0">
+                <div className="text-[11px] font-semibold text-[var(--text-faint)]">Closest so far</div>
+                <div className="display text-[15px] font-semibold truncate">{closest.dog.name}</div>
+                <div className="text-[12px] text-[var(--text-soft)]">
+                  {closest.goalsHit} of {closest.goalsTotal} wishes
+                </div>
+              </div>
+              <ChevronRight size={16} className="text-[var(--text-faint)]" />
+            </button>
+          </Card>
+        )
+      )}
+
+      <Card className="mb-4">
+        {status.criteria.map((c) => (
+          <div key={c.label} className="flex items-start gap-2 py-1.5 border-b border-[var(--line)] last:border-0">
+            <span className={`flex-none text-[13px] font-bold ${c.met ? 'text-[var(--brand)]' : 'text-[var(--text-faint)]'}`}>
+              {c.met ? '✓' : '○'}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-semibold">{c.label}</span>
+              <span className="block text-[11.5px] text-[var(--text-soft)] leading-snug">{c.detail}</span>
+            </span>
+          </div>
+        ))}
+        {status.criteria.length === 0 && (
+          <p className="text-[12.5px] text-[var(--text-soft)]">
+            Nothing to tick yet — your first dogs have to grow up before they can be judged.
+          </p>
+        )}
+      </Card>
+    </Section>
   );
 }
 

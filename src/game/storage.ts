@@ -14,7 +14,8 @@
 
 import { del, get, set } from 'idb-keyval';
 import type { Project } from './project';
-import { ensureIds } from './project';
+import { ensureIds, renameProject } from './project';
+import { hetOf } from '../engine/dog';
 import { Rng, hashString } from '../engine/rng';
 import { QUIRKS } from '../engine/quirks';
 import { LOCI } from '../engine/loci';
@@ -36,6 +37,8 @@ export interface ProjectSummary {
   standardisation: number;
   updatedAt: number;
   sandbox?: boolean;
+  /** 'oneDog' projects chase a single animal; the list labels them differently. */
+  goal?: 'breed' | 'oneDog';
 }
 
 export interface AppSettings {
@@ -124,6 +127,7 @@ export function summarise(project: Project, standardisation: number): ProjectSum
     standardisation,
     updatedAt: project.updatedAt,
     sandbox: project.sandbox || undefined,
+    goal: project.goal === 'oneDog' ? 'oneDog' : undefined,
   };
 }
 
@@ -154,6 +158,21 @@ export async function loadProject(id: string): Promise<Project | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Rename a saved project without opening it, so the player can tell two
+ * Hearthdog projects apart from the list. Returns an error message, or null.
+ */
+export async function renameSavedProject(id: string, name: string): Promise<string | null> {
+  const project = await loadProject(id);
+  if (!project) return 'That project could not be opened.';
+  const error = renameProject(project, name);
+  if (error) return error;
+  const index = await loadIndex();
+  const existing = index.find((p) => p.id === id);
+  await saveProject(project, existing?.standardisation ?? 0);
+  return null;
 }
 
 export async function deleteProject(id: string): Promise<void> {
@@ -191,9 +210,9 @@ function migrate(project: Project): Project {
     if (dog.bv.tailSet === undefined) {
       const r = new Rng(dog.seedValue ^ 0x7a11);
       dog.bv.tailSet = r.clampedNormal(48, 8);
-      dog.het.tailSet = 12 * Math.sqrt(0.55) * 0.85;
+      hetOf(dog).tailSet = 12 * Math.sqrt(0.55) * 0.85;
       dog.observed.tailSet = Math.max(0, Math.min(100, dog.bv.tailSet + r.normal(0, 8)));
-      dog.guessNoise.tailSet = r.clampedNormal(0, 1, 2.2);
+      (dog.guessNoise ??= {} as typeof dog.observed).tailSet = r.clampedNormal(0, 1, 2.2);
     }
     // Genes added to the game after this save was written (the undercoat
     // gene, for one). Draw them from the dog's own breed table so a saved

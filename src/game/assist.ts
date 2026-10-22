@@ -150,10 +150,16 @@ export function planGeneration(project: Project): GenerationPlan {
   // best pairing is always allowed, so a weak kennel can still move.
   // The bar is the better half of the kennel, not the whole of it — the
   // whole includes the dogs you are trying to breed past.
+  // Except in a one-dog chase. There the dog carrying the gene you need is
+  // very often a poor dog in every other way, and refusing to breed it would
+  // throw away the only copy of the thing you are after.
   const adultBvs = breedingPopulation(project).map((d) => scoreDog(d, project.standard, true).total).sort((a, b) => b - a);
   const topHalf = adultBvs.slice(0, Math.max(1, Math.ceil(adultBvs.length / 2)));
   const adultBv = topHalf.length ? topHalf.reduce((t, v) => t + v, 0) / topHalf.length : 0;
-  const forward = chosen.filter((p, i) => i === 0 || p.preview.meanBreedingValue >= adultBv - 1);
+  const forward =
+    project.goal === 'oneDog'
+      ? chosen
+      : chosen.filter((p, i) => i === 0 || p.preview.meanBreedingValue >= adultBv - 1);
   for (const p of chosen) {
     if (!forward.includes(p)) skipped.push({ dog: p.dam, why: `her best litter would pass on less (${Math.round(p.preview.meanBreedingValue)}) than the kennel already has (${Math.round(adultBv)})` });
   }
@@ -218,7 +224,14 @@ export function triageLitter(project: Project, litter: Litter): PuppyAdvice[] {
   const concurrent = project.litters.filter(
     (l) => l.id !== litter.id && Math.abs(l.bornMonth - litter.bornMonth) <= 3 && puppiesOf(project, l.id).some((d) => d.status === 'kennel' && !d.retention),
   ).length;
-  const keepBudget = Math.max(1, Math.min(concurrent > 0 ? 1 : 2, puppies.length, space + puppies.length));
+  // Chasing one dog is a numbers game: keeping more puppies means more
+  // chances that the right combination turns up, and there is no population
+  // to keep sharp. Chasing a breed is the opposite — selection only works if
+  // you keep few.
+  const normalBudget = concurrent > 0 ? 1 : 2;
+  const questBudget = concurrent > 0 ? 2 : 3;
+  const budget = project.goal === 'oneDog' ? questBudget : normalBudget;
+  const keepBudget = Math.max(1, Math.min(budget, puppies.length, space + puppies.length));
 
   const advice: PuppyAdvice[] = [];
   let kept = 0;
@@ -262,14 +275,24 @@ export function triageLitter(project: Project, litter: Litter): PuppyAdvice[] {
 // What next
 // ---------------------------------------------------------------------------
 
+/**
+ * Genes the project's goal asks for that nobody in the kennel has even one
+ * copy of. Until one walks through the door there is no amount of breeding
+ * that can produce them, so this is the one piece of advice that outranks
+ * "breed this pair".
+ */
 export function missingColourGenes(project: Project): { locus: string; allele: string; label: string }[] {
-  const goal = project.standard.colorGoal;
-  if (!goal || goal.priority < 3) return [];
-  const text = goal.text.toLowerCase();
-  const needed = colourGenesFor(text);
+  const wanted: { locus: string; allele: string; label: string }[] = [];
+
+  const colour = project.standard.colorGoal;
+  if (colour && colour.priority >= 3) wanted.push(...colourGenesFor(colour.text.toLowerCase()));
+  for (const gene of project.standard.geneGoals ?? []) {
+    if (gene.priority >= 3) wanted.push({ locus: gene.locus, allele: gene.allele, label: gene.label });
+  }
+
   const dogs = activeDogs(project);
   const missing: { locus: string; allele: string; label: string }[] = [];
-  for (const g of needed) {
+  for (const g of wanted) {
     if (missing.some((m) => m.locus === g.locus && m.allele === g.allele)) continue;
     const anyone = dogs.some((d) => d.genotype[g.locus]?.includes(g.allele));
     if (!anyone) missing.push({ locus: g.locus, allele: g.allele, label: g.label });
@@ -282,8 +305,10 @@ export type NextAction =
   | { kind: 'makeRoom'; over: number }
   | { kind: 'breed'; plan: GenerationPlan }
   | { kind: 'advance'; months?: number }
-  | { kind: 'outcross'; why: string; carrying?: { locus: string; allele: string } }
+  | { kind: 'outcross'; why: string; carrying?: { locus: string; allele: string }; sex?: 'M' | 'F' }
   | { kind: 'closeGeneration' }
+  /** Open one dog's own page. */
+  | { kind: 'look'; dogId: string }
   | { kind: 'club'; proposal: ClubProposal }
   | { kind: 'wait' };
 
@@ -295,6 +320,20 @@ export interface NextStep {
 }
 
 export function nextStep(project: Project): NextStep {
+  // A one-dog chase that has been won. Say so, loudly, before anything else:
+  // the whole point of the project has just happened.
+  if (project.goal === 'oneDog' && project.foundDogId) {
+    const found = project.dogs[project.foundDogId];
+    if (found) {
+      return {
+        title: `${found.name} is the dog`,
+        detail: `${found.name} matches every must-have on your list. Found a breed on ${found.name} if you want more like them, or carry on and try to do it again — nothing is taken away from you.`,
+        action: { kind: 'look', dogId: found.id },
+        buttonLabel: `Go and look at ${found.name}`,
+      };
+    }
+  }
+
   // The club is waiting on an answer. Nothing else is blocked by it, but a
   // standard in limbo makes every other number provisional.
   const notice = pendingProposal(project);
@@ -376,7 +415,7 @@ export function nextStep(project: Project): NextStep {
   if (missing.length > 0) {
     return {
       title: `Find a carrier of ${missing[0].label}`,
-      detail: `Your standard wants ${project.standard.colorGoal?.text}, and no dog in the kennel carries ${missing.map((m) => m.label).join(' or ')}. Search for an outside dog of your breed that must carry it.`,
+      detail: `Your goal asks for ${missing.map((m) => m.label).join(' and ')}, and no dog in the kennel carries ${missing.length === 1 ? 'it' : 'them'} — so no amount of breeding what you have can produce ${missing.length === 1 ? 'it' : 'them'}. Search for an outside dog that must carry it.`,
       action: { kind: 'outcross', why: `No carrier of ${missing[0].label}.`, carrying: { locus: missing[0].locus, allele: missing[0].allele } },
       buttonLabel: 'Find a carrier',
     };
@@ -385,6 +424,45 @@ export function nextStep(project: Project): NextStep {
   const plan = planGeneration(project);
   const snapshot = takeSnapshot(project);
   const breeders = breedingPopulation(project);
+
+  // A kennel with only one sex can never produce a litter, however long the
+  // player presses Time. Say so plainly: the generic "nothing is ready yet"
+  // message at the bottom of this function would be simply untrue, and a
+  // player who believes it can sit there for in-game decades.
+  const couldBreedOneDay = (sex: Dog['sex']) =>
+    dogs.filter((d) => {
+      if (d.sex !== sex) return false;
+      if (d.breedingRetired || d.retention === 'retainNoBreed') return false;
+      const age = ageMonths(d, project.month);
+      // Past breeding age, or a female who has had her five litters, will
+      // never come back into the pool.
+      if (sex === 'F') return age <= 84 && d.littersProduced < 5;
+      return age <= 120;
+    });
+
+  for (const sex of ['M', 'F'] as const) {
+    const word = sex === 'M' ? 'male' : 'female';
+    const possible = couldBreedOneDay(sex);
+    if (possible.length === 0) {
+      return {
+        title: `Bring in a ${word}`,
+        detail: `No ${word} in your kennel can have a litter, so no puppies are possible however long you wait. Find an outside ${word} and the project carries on from there.`,
+        action: { kind: 'outcross', why: `No usable ${word} in the kennel.`, sex },
+        buttonLabel: `Find a ${word}`,
+      };
+    }
+    const readyAt = sex === 'F' ? 18 : 12;
+    const oldest = Math.max(...possible.map((d) => ageMonths(d, project.month)));
+    if (oldest < readyAt) {
+      const months = Math.max(1, readyAt - oldest);
+      return {
+        title: `Wait for your ${word}s to grow up`,
+        detail: `Your ${possible.length === 1 ? `only ${word} is` : `${word}s are`} still too young — a ${word} can have its first litter at ${readyAt} months. Nothing else is holding you up.`,
+        action: { kind: 'advance', months },
+        buttonLabel: `Advance ${months} month${months === 1 ? '' : 's'}`,
+      };
+    }
+  }
 
   // Fresh blood before the pool closes up, not after: two family lines left,
   // or inbreeding creeping past 8%, and no outsider in the last two years.
@@ -422,9 +500,17 @@ export function nextStep(project: Project): NextStep {
       buttonLabel: 'Find an outside dog',
     };
   }
+  // Nothing to breed, but both sexes are present and usable — so somebody is
+  // simply resting or growing. Name them, rather than asserting a reason.
+  const waiting = dogs
+    .map((d) => ({ dog: d, why: breedingEligibility(d, project.month, project.lastLitter[d.id]).reason }))
+    .filter((x) => x.why && ageMonths(x.dog, project.month) >= 2)
+    .slice(0, 2);
   return {
     title: 'Move time on',
-    detail: 'Nothing is ready to breed yet — puppies are growing up or mothers are resting.',
+    detail: waiting.length
+      ? `Nothing can be bred this month. ${waiting.map((w) => `${w.dog.name}: ${w.why!.toLowerCase()}`).join('. ')}.`
+      : 'Nothing is ready to breed this month.',
     action: { kind: 'advance' },
     buttonLabel: 'Advance time',
   };

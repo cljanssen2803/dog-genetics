@@ -94,8 +94,14 @@ export function Playground({
   }
 
   const bench = pg.bench.map((id) => pg.dogs[id]).filter(Boolean);
-  const sire = sireId ? pg.dogs[sireId] : null;
-  const dam = damId ? pg.dogs[damId] : null;
+  // With exactly one male and one female on the bench there is no choice to
+  // make, so it is made: tapping both of them first was pure ceremony.
+  const onlyMale = bench.filter((d) => d.sex === 'M');
+  const onlyFemale = bench.filter((d) => d.sex === 'F');
+  const impliedSire = onlyMale.length === 1 ? onlyMale[0].id : null;
+  const impliedDam = onlyFemale.length === 1 ? onlyFemale[0].id : null;
+  const sire = sireId ? pg.dogs[sireId] : impliedSire ? pg.dogs[impliedSire] : null;
+  const dam = damId ? pg.dogs[damId] : impliedDam ? pg.dogs[impliedDam] : null;
   const latest: PlayLitter | undefined = pg.litters[0];
   const projectedCoi = sire && dam && kinship ? kinship.projectedCoi(sire.id, dam.id) : 0;
   const bothMerle = !!(sire && dam && sire.genotype.merle?.includes('M') && dam.genotype.merle?.includes('M'));
@@ -217,9 +223,11 @@ export function Playground({
           </Section>
         )}
 
-        <button onClick={() => void reset()} className="text-[12px] text-[var(--text-faint)] underline mt-6">
-          Clear the playground
-        </button>
+        {(bench.length > 0 || pg.litters.length > 0) && (
+          <button onClick={() => void reset()} className="text-[12px] text-[var(--text-soft)] underline mt-6">
+            Clear the playground
+          </button>
+        )}
       </div>
 
       {/* ------------------------------------------------------ cross bar */}

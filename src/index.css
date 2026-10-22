@@ -40,13 +40,20 @@
   --color-teal: #00a6a6;
   --color-gold: #f2c230;
   --color-coral: #f26b5b;
+  /* The same coral, deep enough to carry cream text at 4.8:1. Plain coral
+     only manages 2.9:1, which fails on the two most-used controls in the
+     game (the Time button and the "Do this next" ribbon). */
+  --color-coral-deep: #c6402e;
 
   --color-paper: #fffaf0;
   --color-paper-2: #f6efe1;
   --color-card: #ffffff;
   --color-ink: #2c2d5a;
   --color-ink-soft: #585a86;
-  --color-ink-faint: #8b8cab;
+  /* Darkened from #8b8cab, which was only 3.3:1 on the cream paper and so
+     failed to read at the 10-12px sizes it is mostly used at. This clears
+     4.6:1 while staying clearly lighter than --color-ink-soft. */
+  --color-ink-faint: #6e6f94;
   /* brand: icons, links, active text */
   --color-forest: #4b4faf;
   --color-forest-2: #3b3e93;
@@ -95,9 +102,11 @@
 [data-world='kennel'] { --world: var(--color-peri); --world-soft: #e8ebfc; }
 /* Breed sits between Today's indigo and the Kennel's periwinkle: a lighter
    periwinkle. Teal is kept for small accents only. */
-[data-world='breed'] { --world: #8a97f0; --world-soft: #eceefd; }
+/* Breed and Play are light enough that cream text on them fails to read
+   (2.6:1 and 2.9:1); ink on them clears 4.8:1 and 4.3:1. */
+[data-world='breed'] { --world: #8a97f0; --world-soft: #eceefd; --on-world: var(--color-ink); }
 [data-world='puppies'] { --world: var(--color-gold); --world-soft: #fdf2cc; --on-world: var(--color-ink); }
-[data-world='play'] { --world: var(--color-coral); --world-soft: #fde3dd; }
+[data-world='play'] { --world: var(--color-coral); --world-soft: #fde3dd; --on-world: var(--color-ink); }
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -116,9 +125,10 @@
     --on-world: #f6f1e8;
   }
   [data-world='kennel'] { --world: #4552b8; --world-soft: #2d3052; }
-  [data-world='breed'] { --world: #5563cc; --world-soft: #30335a; }
+  /* The dark-mode worlds are deep enough for cream again. */
+  [data-world='breed'] { --world: #5563cc; --world-soft: #30335a; --on-world: #f6f1e8; }
   [data-world='puppies'] { --world: #b5891a; --world-soft: #443a1e; --on-world: #1c1d2e; }
-  [data-world='play'] { --world: #c04d3f; --world-soft: #46302c; }
+  [data-world='play'] { --world: #c04d3f; --world-soft: #46302c; --on-world: #f6f1e8; }
 }
 
 html,

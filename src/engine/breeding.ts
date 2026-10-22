@@ -23,7 +23,7 @@ import {
   sizeToPounds,
 } from './traits';
 import { type Genotype, LOCI, orderPair, copies } from './loci';
-import { type Dog, type Sex, ageMonths, newDogId } from './dog';
+import { type Dog, type Sex, ageMonths, hetOf, newDogId } from './dog';
 import { findRarities, resolveCoat, resolveColor } from './phenotype';
 import { type NameRegistry, pickName } from './names';
 import { MUTABLE_ALLELES, MUTATION_CHANCE } from './breeds';
@@ -142,8 +142,8 @@ function inheritPolygenic(
       draw += loading * factors[factor];
     }
 
-    const hetS = sire.het[trait];
-    const hetD = dam.het[trait];
+    const hetS = hetOf(sire)[trait];
+    const hetD = hetOf(dam)[trait];
     const midParent = (sire.bv[trait] + dam.bv[trait]) / 2;
     const parentGap = Math.abs(sire.bv[trait] - dam.bv[trait]);
 
@@ -477,8 +477,8 @@ export function predictTrait(
   coi: number,
 ): { mean: number; low: number; high: number } {
   const mid = (sire.bv[trait] + dam.bv[trait]) / 2;
-  const hetS = sire.het[trait];
-  const hetD = dam.het[trait];
+  const hetS = hetOf(sire)[trait];
+  const hetD = hetOf(dam)[trait];
   const seg = Math.sqrt(0.25 * (hetS * hetS + hetD * hetD)) * Math.sqrt(Math.max(0, 1 - coi));
   const def = TRAITS[trait];
   const env = def.sd * Math.sqrt(1 - def.h2);

@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { BookImage, FlaskConical, Palette } from 'lucide-react';
+import { BookImage, FlaskConical, MoreHorizontal, Palette } from 'lucide-react';
 import { Wordmark } from '../Wordmark';
 import { Button, Card, Chip, Empty, Section, Sheet } from '../components';
 import { BreedGallerySheet } from './BreedGallery';
@@ -14,6 +14,7 @@ import {
   type ProjectSummary,
   deleteProject,
   downloadBackup,
+  renameSavedProject,
   estimateStorage,
   exportAll,
   importBackup,
@@ -26,15 +27,19 @@ export function Home({
   onNew,
   onLab,
   onPlayground,
+  onQuickStart,
 }: {
   onPlayground: () => void;
   onOpen: (id: string) => void;
   onNew: () => void;
   onLab: () => void;
+  /** Start the gentlest preset straight from here, with no wizard. */
+  onQuickStart: () => void;
 }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [managing, setManaging] = useState<ProjectSummary | null>(null);
 
   const reload = () => {
     void loadIndex().then(setProjects);
@@ -43,14 +48,14 @@ export function Home({
   useEffect(reload, []);
 
   return (
-    <div className="paper min-h-full" data-world="kennel">
+    <div className="paper min-h-full" data-world="today">
       <div className="safe-top" style={{ background: 'var(--world)' }} />
       <header className="border-b-[3px] border-[var(--ink)] text-[var(--on-world)]" style={{ background: 'var(--world)' }}>
         <div className="max-w-lg mx-auto px-4 pt-5 pb-6">
           <Wordmark />
           <p className="text-[13px] leading-relaxed mt-3 max-w-[32ch] text-[var(--on-world)] opacity-90">
-            Design the dog you want. Then spend fifteen generations actually creating it, without
-            wrecking the gene pool on the way.
+            Design the dog you want — a whole breed, or one special puppy. Then actually create it,
+            a generation at a time, without wrecking the gene pool on the way.
           </p>
         </div>
       </header>
@@ -61,17 +66,25 @@ export function Home({
           {projects === null ? (
             <Empty>Loading…</Empty>
           ) : projects.length === 0 ? (
-            <Empty>
-              Nothing here yet. Start your first project below — the Hearthdog preset is the gentlest
-              introduction.
-            </Empty>
+            <>
+              <Empty>
+                Nothing here yet. The Hearthdog is the gentlest introduction: a calm, low-shedding
+                family dog, with the game telling you what to do next at every step.
+              </Empty>
+              <Button full onClick={onQuickStart} className="mb-2">
+                Start a Hearthdog project
+              </Button>
+              <Button full tone="secondary" onClick={onNew}>
+                Or choose something else
+              </Button>
+            </>
           ) : (
             projects.map((p) => (
-              <Card key={p.id} onClick={() => onOpen(p.id)} className="mb-2">
+              <Card key={p.id} className="mb-2">
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
+                  <button onClick={() => onOpen(p.id)} className="flex-1 min-w-0 text-left">
                     <div className="display font-semibold text-[16px] truncate">{p.name}</div>
-                    <div className="text-[12px] text-[var(--text-faint)]">
+                    <div className="text-[12px] text-[var(--text-soft)]">
                       Generation {p.generation} · {p.dogCount} dogs recorded · year{' '}
                       {(p.month / 12).toFixed(1)}
                     </div>
@@ -85,13 +98,19 @@ export function Home({
                           style={{ width: `${p.standardisation}%` }}
                         />
                       </div>
-                      <span className="text-[11px] text-[var(--text-faint)] tabular-nums">
-                        {p.standardisation}%
+                      <span className="text-[11px] text-[var(--text-soft)] tabular-nums">
+                        {p.goal === 'oneDog' ? `${p.standardisation}% of the wish list` : `${p.standardisation}%`}
                       </span>
                     </div>
                     )}
-                  </div>
-                  <span className="text-[var(--text-faint)] text-[20px]">›</span>
+                  </button>
+                  <button
+                    onClick={() => setManaging(p)}
+                    className="flex-none h-9 w-9 rounded-full border border-[var(--line)] flex items-center justify-center text-[var(--text-soft)]"
+                    aria-label={`Rename or delete ${p.name}`}
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
                 </div>
               </Card>
             ))
@@ -151,13 +170,22 @@ export function Home({
       </div>
 
       {galleryOpen && <BreedGallerySheet onClose={() => setGalleryOpen(false)} />}
+      {managing && (
+        <ManageProjectSheet
+          project={managing}
+          onClose={() => setManaging(null)}
+          onChanged={() => {
+            setManaging(null);
+            reload();
+          }}
+        />
+      )}
       <BackupSheet
         open={backupOpen}
         onClose={() => {
           setBackupOpen(false);
           reload();
         }}
-        projects={projects ?? []}
         onDeleted={reload}
       />
     </div>
@@ -171,12 +199,10 @@ export function Home({
 function BackupSheet({
   open,
   onClose,
-  projects,
   onDeleted,
 }: {
   open: boolean;
   onClose: () => void;
-  projects: ProjectSummary[];
   onDeleted: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -267,32 +293,97 @@ function BackupSheet({
         <div className="card p-3 mb-4 text-[13px] text-[var(--text-soft)]">{status}</div>
       )}
 
-      {projects.length > 0 && (
-        <Section title="Delete a project" subtitle="This cannot be undone.">
+      <p className="text-[12px] text-[var(--text-soft)] leading-relaxed">
+        To rename or delete a single project, tap the … button on its card on the home screen.
+      </p>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Rename or delete one project
+// ---------------------------------------------------------------------------
+
+/**
+ * Deleting a project used to live inside "Backup and restore", behind a
+ * browser confirm() dialog — which an installed web app can suppress
+ * entirely, making the button silently do nothing. It lives on the project
+ * itself now, with its own confirm step drawn in the game.
+ */
+function ManageProjectSheet({
+  project,
+  onClose,
+  onChanged,
+}: {
+  project: ProjectSummary;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [name, setName] = useState(project.name);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    const problem = await renameSavedProject(project.id, name);
+    setBusy(false);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    onChanged();
+  };
+
+  return (
+    <Sheet open onClose={onClose} title={project.name}>
+      <Section title="Rename this project" subtitle="Two projects from the same preset otherwise look identical.">
+        <div className="flex gap-2">
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+            className="flex-1 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 text-[15px]"
+          />
+          <Button small onClick={() => void save()} disabled={busy || name.trim() === project.name}>
+            Save
+          </Button>
+        </div>
+        {error && <p className="text-[12.5px] text-berry mt-2">{error}</p>}
+      </Section>
+
+      <Section title="Delete this project" subtitle="Everything in it goes. This cannot be undone.">
+        {confirming ? (
           <div className="card p-3">
-            {projects.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-3 py-2 border-b border-[var(--line)] last:border-0"
+            <p className="text-[13px] leading-relaxed mb-3">
+              Delete <b>{project.name}</b> and all {project.dogCount} dogs in it? There is no way back
+              unless you have a backup file.
+            </p>
+            <div className="flex gap-2">
+              <Button small tone="secondary" full onClick={() => setConfirming(false)}>
+                Keep it
+              </Button>
+              <Button
+                small
+                tone="danger"
+                full
+                onClick={async () => {
+                  await deleteProject(project.id);
+                  onChanged();
+                }}
               >
-                <span className="text-[13px] truncate">{p.name}</span>
-                <Button
-                  small
-                  tone="danger"
-                  onClick={async () => {
-                    if (!confirm(`Delete "${p.name}" permanently? This cannot be undone.`)) return;
-                    await deleteProject(p.id);
-                    setStatus(`Deleted ${p.name}.`);
-                    onDeleted();
-                  }}
-                >
-                  Delete
-                </Button>
-              </div>
-            ))}
+                Yes, delete it
+              </Button>
+            </div>
           </div>
-        </Section>
-      )}
+        ) : (
+          <Button full tone="danger" onClick={() => setConfirming(true)}>
+            Delete {project.name}
+          </Button>
+        )}
+      </Section>
     </Sheet>
   );
 }

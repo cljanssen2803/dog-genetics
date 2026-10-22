@@ -18,13 +18,23 @@ import { DogCard, DogDetailSheet } from '../dogs';
 import { FactChips, FactLine, LookLine, NameLine, TemperamentLine, describeDog } from '../DogFacts';
 import { type Dog, formatAge } from '../../engine/dog';
 import { scoreDog } from '../../engine/standard';
-import { type Litter, kennelCount, placeDog, puppiesOf, setRetention } from '../../game/project';
+import {
+  type Litter,
+  type PlacementUndo,
+  kennelCount,
+  placeDog,
+  placementSnapshot,
+  puppiesOf,
+  setRetention,
+  undoPlacement,
+} from '../../game/project';
 import { type PuppyAdvice, triageLitter } from '../../game/assist';
 
 export function PuppiesTab() {
   const { project } = useGame();
   const [open, setOpen] = useState<Dog | null>(null);
   const [expanded, setExpanded] = useState<string | null>(project.litters[0]?.id ?? null);
+  const [showAll, setShowAll] = useState(false);
 
   if (project.litters.length === 0) {
     return (
@@ -55,7 +65,10 @@ export function PuppiesTab() {
         </div>
       )}
 
-      {project.litters.map((litter) => (
+      {/* A long project has eighty litters. Showing them all builds eighty
+          cards on a phone every time this tab opens, for a list nobody reads
+          past the top of. */}
+      {project.litters.slice(0, showAll ? undefined : 12).map((litter) => (
         <LitterBlock
           key={litter.id}
           litter={litter}
@@ -64,6 +77,14 @@ export function PuppiesTab() {
           onOpenDog={setOpen}
         />
       ))}
+
+      {project.litters.length > 12 && (
+        <Button full tone="secondary" onClick={() => setShowAll(!showAll)}>
+          {showAll
+            ? 'Show only the last 12 litters'
+            : `Show all ${project.litters.length} litters`}
+        </Button>
+      )}
 
       <DogDetailSheet dog={open} onClose={() => setOpen(null)} />
     </div>
@@ -87,24 +108,46 @@ function LitterBlock({
   const puppies = puppiesOf(project, litter.id);
   const age = project.month - litter.bornMonth;
   const [advice, setAdvice] = useState<PuppyAdvice[] | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   const alive = puppies.filter((p) => p.status !== 'deceased');
   const undecided = alive.filter((p) => p.status === 'kennel' && !p.retention).length;
 
+  /**
+   * "Apply all" sends several puppies to pet homes at once, which used to
+   * happen on a single unconfirmed tap. It now says how many will go, and the
+   * message afterwards can put every one of them back.
+   */
+  const willPlace = advice?.filter((a) => a.choice === 'pet' && a.dog.status === 'kennel') ?? [];
+
   const applyAdvice = () => {
     if (!advice) return;
-    let placed = 0;
+    const undos: PlacementUndo[] = [];
     for (const a of advice) {
       if (a.dog.status !== 'kennel') continue;
       if (a.choice === 'pet') {
+        const snap = placementSnapshot(project, a.dog.id);
+        if (snap) undos.push(snap);
         placeDog(project, a.dog.id, a.placement ?? 'familyCompanion');
-        placed += 1;
       } else {
         setRetention(project, a.dog.id, a.choice);
       }
     }
-    say(`Litter sorted. ${placed} placed in pet homes.`);
+    say(
+      `Litter sorted. ${undos.length} placed in pet home${undos.length === 1 ? '' : 's'}.`,
+      undos.length > 0
+        ? {
+            label: 'Undo',
+            onPress: () => {
+              for (const u of undos) undoPlacement(project, u);
+              say(`${undos.length} ${undos.length === 1 ? 'puppy is' : 'puppies are'} back in the kennel.`);
+              refresh();
+            },
+          }
+        : undefined,
+    );
     setAdvice(null);
+    setConfirming(false);
     refresh();
   };
 
@@ -166,14 +209,36 @@ function LitterBlock({
                   <span className="text-[var(--text-soft)] leading-snug">{a.reason}</span>
                 </div>
               ))}
-              <div className="flex gap-2 mt-2">
-                <Button small tone="secondary" onClick={() => setAdvice(null)}>
-                  Never mind
-                </Button>
-                <Button small full onClick={applyAdvice}>
-                  Apply all
-                </Button>
-              </div>
+              {confirming ? (
+                <div className="mt-2 rounded-xl border border-rust/50 p-2.5">
+                  <p className="text-[12.5px] leading-relaxed mb-2">
+                    This sends{' '}
+                    <b>
+                      {willPlace.length} {willPlace.length === 1 ? 'puppy' : 'puppies'}
+                    </b>{' '}
+                    to pet homes
+                    {willPlace.length > 0 ? ` (${willPlace.map((a) => a.dog.name).join(', ')})` : ''}. You
+                    can undo it straight afterwards.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button small tone="secondary" full onClick={() => setConfirming(false)}>
+                      Not yet
+                    </Button>
+                    <Button small full onClick={applyAdvice}>
+                      Go ahead
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-2 mt-2">
+                  <Button small tone="secondary" onClick={() => setAdvice(null)}>
+                    Never mind
+                  </Button>
+                  <Button small full onClick={() => (willPlace.length > 0 ? setConfirming(true) : applyAdvice())}>
+                    Apply all
+                  </Button>
+                </div>
+              )}
             </Card>
           )}
           {alive.length === 0 ? (

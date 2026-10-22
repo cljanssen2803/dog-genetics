@@ -56,10 +56,24 @@ function auditProject(project: Project, label: string) {
 
     check(Number.isFinite(dog.coi) && dog.coi >= 0 && dog.coi <= 1, `${label}: bad COI on ${dog.name} (${dog.coi})`);
 
+    // A dog that has died, or grown up in a pet home, has its remaining
+    // genetic spread trimmed away to keep a long save small (see
+    // slimOldRecords). Nothing can read it for such a dog, so the invariant
+    // is that it is absent ONLY for those dogs.
+    if (!dog.het) {
+      const grownPet = dog.status === 'placed' && project.month - dog.birthMonth >= 24;
+      check(
+        dog.status === 'deceased' || grownPet,
+        `${label}: ${dog.name} is missing its spread but is still in play (${dog.status})`,
+      );
+    }
+
     for (const trait of ALL_TRAITS) {
       check(Number.isFinite(dog.bv[trait]), `${label}: ${dog.name} has non-finite breeding value for ${trait}`);
       check(Number.isFinite(dog.observed[trait]), `${label}: ${dog.name} has non-finite observed ${trait}`);
-      check(dog.het[trait] >= 0 && Number.isFinite(dog.het[trait]), `${label}: ${dog.name} has bad spread for ${trait}`);
+      if (dog.het) {
+        check(dog.het[trait] >= 0 && Number.isFinite(dog.het[trait]), `${label}: ${dog.name} has bad spread for ${trait}`);
+      }
     }
 
     const weight = sizeToPounds(dog.observed.size);

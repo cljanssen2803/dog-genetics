@@ -40,7 +40,14 @@ const VERDICT_TONE: Record<MatchVerdict, 'good' | 'neutral' | 'info' | 'warn' | 
   'Do not breed': 'bad',
 };
 
-export type BreedIntent = 'plan' | 'outside' | { outside: { locus: string; allele: string } } | { parent: string } | null;
+export type BreedIntent =
+  | 'plan'
+  | 'outside'
+  | { outside: { locus: string; allele: string } }
+  /** Open the outside search already narrowed to one sex. */
+  | { outsideSex: 'M' | 'F' }
+  | { parent: string }
+  | null;
 
 export function BreedTab({ intent, onIntentUsed }: { intent?: BreedIntent; onIntentUsed?: () => void }) {
   const { project, refresh, say } = useGame();
@@ -51,9 +58,14 @@ export function BreedTab({ intent, onIntentUsed }: { intent?: BreedIntent; onInt
 
   // The Project tab can send the player here with a job in mind.
   const [outsideCarrying, setOutsideCarrying] = useState<{ locus: string; allele: string } | null>(null);
+  const [outsideSex, setOutsideSex] = useState<'M' | 'F' | null>(null);
   useEffect(() => {
     if (intent === 'plan') setPlanOpen(true);
     if (intent === 'outside') setOutsideOpen(true);
+    if (intent && typeof intent === 'object' && 'outsideSex' in intent) {
+      setOutsideSex(intent.outsideSex);
+      setOutsideOpen(true);
+    }
     if (intent && typeof intent === 'object' && 'outside' in intent) {
       setOutsideCarrying(intent.outside);
       setOutsideOpen(true);
@@ -201,7 +213,12 @@ export function BreedTab({ intent, onIntentUsed }: { intent?: BreedIntent; onInt
         </>
       )}
 
-      <OutsideSheet open={outsideOpen} onClose={() => setOutsideOpen(false)} presetCarrying={outsideCarrying} />
+      <OutsideSheet
+        open={outsideOpen}
+        onClose={() => setOutsideOpen(false)}
+        presetCarrying={outsideCarrying}
+        presetSex={outsideSex}
+      />
       <PlanSheet open={planOpen && !preview} onClose={() => setPlanOpen(false)} onPreview={(p) => setPreview(p)} />
       {/* A preview opened from the plan replaces it; × brings the plan back. */}
       {preview && (
@@ -651,10 +668,13 @@ function OutsideSheet({
   open,
   onClose,
   presetCarrying,
+  presetSex,
 }: {
   open: boolean;
   onClose: () => void;
   presetCarrying?: { locus: string; allele: string } | null;
+  /** When the kennel is missing a sex entirely, only show that sex. */
+  presetSex?: 'M' | 'F' | null;
 }) {
   const { project, refresh, say } = useGame();
   // Step one asks one question — what do you need? — and step two shows dogs.
@@ -711,8 +731,9 @@ function OutsideSheet({
   const choose = (m: Mode, key?: string) => {
     setMode(m);
     setResults([]);
-    if (m === 'same') runSearch({ kind: 'breed', breedKey: key ?? breedKey, carrying: carrying ?? undefined });
-    if (m === 'random') runSearch({ kind: 'random' });
+    if (m === 'same')
+      runSearch({ kind: 'breed', breedKey: key ?? breedKey, carrying: carrying ?? undefined, sex: presetSex ?? undefined });
+    if (m === 'random') runSearch({ kind: 'random', sex: presetSex ?? undefined });
     if (m === 'mine') loadMine();
   };
 

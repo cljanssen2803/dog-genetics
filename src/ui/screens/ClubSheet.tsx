@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { Button, Card, Chip, Section, Sheet, StatRow } from '../components';
 import { useGame } from '../GameContext';
-import { type ClubProposal, answerClub, applyFashion } from '../../game/club';
+import { type ClubProposal, answerClub, applyFashion, dropFashion } from '../../game/club';
 import { breedingPopulation } from '../../game/project';
 import { scoreDog } from '../../engine/standard';
 
@@ -30,6 +30,12 @@ export function ClubSheet({ proposal, onClose }: { proposal: ClubProposal; onClo
     onClose();
   };
 
+  const drop = () => {
+    say(dropFashion(project, proposal.id));
+    refresh();
+    onClose();
+  };
+
   return (
     <Sheet
       open
@@ -44,6 +50,15 @@ export function ClubSheet({ proposal, onClose }: { proposal: ClubProposal; onClo
             </Button>
             <Button onClick={() => answer(true)} className="flex-1" tone={proposal.flavour === 'virtue' ? 'primary' : 'accent'}>
               Follow the fashion
+            </Button>
+          </div>
+        ) : proposal.status === 'followed' && proposal.revert ? (
+          <div className="flex gap-2">
+            <Button tone="secondary" onClick={drop} className="flex-1">
+              Drop this fashion
+            </Button>
+            <Button onClick={onClose} className="flex-1">
+              Keep it
             </Button>
           </div>
         ) : (
@@ -80,9 +95,15 @@ export function ClubSheet({ proposal, onClose }: { proposal: ClubProposal; onClo
               />
             </>
           )}
-          <p className="text-[12px] text-[var(--text-faint)] leading-relaxed mt-2">
+          <p className="text-[12px] text-[var(--text-soft)] leading-relaxed mt-2">
             The standard changes and every dog is re-scored. The club is pleased: your reputation
-            rises a little, and judges will be looking for the new type.
+            rises a little, judges will be looking for the new type, and the club opens its stud
+            book — one of their own dogs, unrelated to anything you own, turns up in your
+            outside-dog list.
+          </p>
+          <p className="text-[12px] text-[var(--text-soft)] leading-relaxed mt-2">
+            <b>You are not stuck with it.</b> If the new goal turns out not to suit your dogs, open
+            this notice again and drop the fashion; your old standard comes straight back.
           </p>
         </Card>
       </Section>
@@ -92,12 +113,17 @@ export function ClubSheet({ proposal, onClose }: { proposal: ClubProposal; onClo
           <p className="text-[13px] leading-relaxed">
             Nothing about your standard changes. The club sulks — a small dip in reputation — but
             fashions blow over. Keep breeding good dogs and, a few generations on, the club tends to
-            decide that what you were doing was the type all along.
+            decide that what you were doing was the type all along, and your reputation comes back
+            higher than it started.
+          </p>
+          <p className="text-[12px] text-[var(--text-soft)] leading-relaxed mt-2">
+            What you do not get is the club's stud book. Holding your line keeps your goal; following
+            buys you blood you cannot breed yourself.
           </p>
         </Card>
       </Section>
 
-      <p className="text-[11.5px] text-[var(--text-faint)] leading-relaxed px-1">
+      <p className="text-[11.5px] text-[var(--text-soft)] leading-relaxed px-1">
         This is how real breeds drift. Most standards were rewritten around the dogs people already
         had, and most of the colours a breed "always" had were once a fashion somebody fought.
       </p>

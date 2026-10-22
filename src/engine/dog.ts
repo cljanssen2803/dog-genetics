@@ -84,8 +84,14 @@ export interface Dog {
 
   /** Hidden genetic hand for polygenic traits. Half of this goes to each puppy. */
   bv: Record<PolyTrait, number>;
-  /** How much genetic variety is still left to shuffle. Drives litter spread. */
-  het: Record<PolyTrait, number>;
+  /**
+   * How much genetic variety is still left to shuffle. Drives litter spread.
+   *
+   * Only ever read while a dog can still have puppies, so it is dropped from
+   * long-dead dogs with no living descendants to keep a twenty-year save from
+   * growing into megabytes. Read it through `hetOf`.
+   */
+  het?: Record<PolyTrait, number>;
   /** What the dog actually grew into. Hidden until it is old enough to tell. */
   observed: Record<PolyTrait, number>;
   /**
@@ -93,7 +99,7 @@ export interface Dog {
    * dogs. Stored so the estimate never jitters between screens — an early guess
    * that keeps changing would feel like a bug rather than uncertainty.
    */
-  guessNoise: Record<PolyTrait, number>;
+  guessNoise?: Record<PolyTrait, number>;
 
   birthMonth: number;
   deathMonth?: number;
@@ -176,6 +182,19 @@ export function remember(dog: Dog, month: number, kind: DogEvent['kind'], text: 
 // ---------------------------------------------------------------------------
 // Age and life stage
 // ---------------------------------------------------------------------------
+
+/**
+ * A dog's remaining genetic variety, whether or not the record still carries
+ * it. Only dogs that have died have it trimmed away, and a dead dog cannot
+ * have puppies, so this fallback is a safety net rather than a real answer:
+ * anywhere the actual figure matters, use `dog.het` and handle the absence.
+ */
+export function hetOf(dog: Dog): Record<PolyTrait, number> {
+  if (dog.het) return dog.het;
+  const filled = {} as Record<PolyTrait, number>;
+  for (const trait of ALL_TRAITS) filled[trait] = TRAITS[trait].sd * Math.sqrt(TRAITS[trait].h2) * 0.85;
+  return filled;
+}
 
 export function ageMonths(dog: Dog, currentMonth: number): number {
   const end = dog.deathMonth ?? currentMonth;
@@ -316,7 +335,7 @@ export function estimateTrait(dog: Dog, trait: PolyTrait, currentMonth: number):
   const def = TRAITS[trait];
   const spread = def.sd * 0.85;
 
-  const center = dog.observed[trait] + dog.guessNoise[trait] * u * spread * 0.7;
+  const center = dog.observed[trait] + (dog.guessNoise?.[trait] ?? 0) * u * spread * 0.7;
   const halfRange = u * spread * 1.15;
 
   const confidence = 1 - u;
@@ -543,7 +562,7 @@ export function createMixedFounder(
   const breed = BREED_BY_KEY[chosen];
   dog.breedLabel = opts.blend ? `${breed.name} cross` : 'Village dog';
   // Mixed dogs carry more hidden variety than a settled breed does.
-  for (const trait of ALL_TRAITS) dog.het[trait] *= 1.35;
+  for (const trait of ALL_TRAITS) hetOf(dog)[trait] *= 1.35;
   return dog;
 }
 

@@ -226,6 +226,8 @@ export function AnalyticsTab() {
   const { project } = useGame();
   const snapshot = useMemo(() => takeSnapshot(project), [project, project.month]);
   const establishment = useMemo(() => assessEstablishment(project), [project, project.month]);
+  // A one-dog chase reads this panel as a shopping list, not a breed report.
+  const quest = project.goal === 'oneDog';
   const history = project.history;
 
   const carriers = Object.entries(snapshot.carrierFrequency)
@@ -234,14 +236,20 @@ export function AnalyticsTab() {
 
   return (
     <div className="px-4 pb-28 pt-3">
-      <Section title="Breed status">
+      <Section title={quest ? 'Your wish list' : 'Breed status'}>
         <Card>
           <div className="flex items-center justify-between mb-2">
             <span className="display text-[17px] font-semibold">
-              {establishment.established ? 'ESTABLISHED' : 'In development'}
+              {quest
+                ? establishment.established
+                  ? 'YOU MADE IT'
+                  : 'Still chasing'
+                : establishment.established
+                  ? 'ESTABLISHED'
+                  : 'In development'}
             </span>
             <Chip tone={establishment.established ? 'good' : 'neutral'}>
-              {establishment.standardisation}% standardised
+              {quest ? `${establishment.standardisation}% of the way` : `${establishment.standardisation}% standardised`}
             </Chip>
           </div>
           <div className="h-2 rounded-full bg-[var(--bg-2)] overflow-hidden mb-3">
@@ -257,7 +265,7 @@ export function AnalyticsTab() {
               </span>
               <div className="flex-1">
                 <div className="text-[12.5px] font-medium">{c.label}</div>
-                <div className="text-[11.5px] text-[var(--text-faint)]">{c.detail}</div>
+                <div className="text-[11.5px] text-[var(--text-soft)]">{c.detail}</div>
               </div>
             </div>
           ))}

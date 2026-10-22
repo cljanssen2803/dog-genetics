@@ -16,14 +16,27 @@ interface Step {
   goToLabel?: string;
 }
 
-const STEPS: Step[] = [
-  {
+/**
+ * The first card has to say what THIS project is, because the two kinds end
+ * in completely different places: a breed project is finished when the whole
+ * kennel reliably produces the dog, a one-dog chase the moment a single
+ * puppy is it. Telling a player in a one-dog chase to go and start one would
+ * be the worst possible first sentence.
+ */
+function firstStep(quest: boolean): Step {
+  return {
     title: 'The card tells you what to do',
     body: [
       'The Today screen has one card: Do this next. It reads your kennel and says what the sensible move is — breed, wait, sort a litter, bring in a dog. You can always ignore it.',
-      'You are building a breed, not a dog: a whole population that reliably produces what you described. That takes ten or so generations, a handful of decisions each.',
+      quest
+        ? 'You are after ONE dog, not a breed. Your wish list is on the Today screen: each line is ticked as soon as any dog in the kennel has that one thing, and you have finished the moment a single puppy you bred has the lot. There is no population to build and no standard to keep up afterwards.'
+        : 'You are building a breed, not a dog: a whole population that reliably produces what you described. That takes seven generations or more, a handful of decisions each. If you only ever wanted ONE dog — a rare colour, blue eyes, an odd tail — there is a "One special dog" project for that instead.',
     ],
-  },
+  };
+}
+
+const STEPS: Step[] = [
+  firstStep(false),
   {
     title: 'Breed, wait, sort — that is the loop',
     body: [
@@ -45,20 +58,24 @@ const STEPS: Step[] = [
 export function Tutorial({
   onClose,
   onGoTo,
+  quest = false,
 }: {
   onClose: () => void;
   onGoTo: (tab: string) => void;
+  /** True in a one-dog chase, which ends somewhere else entirely. */
+  quest?: boolean;
 }) {
   const [index, setIndex] = useState(0);
-  const step = STEPS[index];
-  const last = index === STEPS.length - 1;
+  const steps = quest ? [firstStep(true), ...STEPS.slice(1)] : STEPS;
+  const step = steps[index];
+  const last = index === steps.length - 1;
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={step.title}
-      subtitle={`${index + 1} of ${STEPS.length}`}
+      subtitle={`${index + 1} of ${steps.length}`}
       footer={
         <div className="flex gap-2">
           {index > 0 && (
