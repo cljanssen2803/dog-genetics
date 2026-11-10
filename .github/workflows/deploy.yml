@@ -31,7 +31,11 @@ jobs:
 
       - run: npm ci
 
-      # Catches a broken simulation before it can reach the phone.
+      # Catches a broken simulation before it can reach the phone. The unit
+      # tests are fast and specific; the soak test plays whole projects.
+      - name: Run the tests
+        run: npm test
+
       - name: Run the soak test
         run: npx tsx --tsconfig tsconfig.app.json scripts/soak-test.ts
 

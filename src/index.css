@@ -53,7 +53,7 @@
   /* Darkened from #8b8cab, which was only 3.3:1 on the cream paper and so
      failed to read at the 10-12px sizes it is mostly used at. This clears
      4.6:1 while staying clearly lighter than --color-ink-soft. */
-  --color-ink-faint: #6e6f94;
+  --color-ink-faint: #696a8f;
   /* brand: icons, links, active text */
   --color-forest: #4b4faf;
   --color-forest-2: #3b3e93;
@@ -61,7 +61,10 @@
   --color-moss: #00a6a6;
   /* accent (Time, secondary actions); the deep one is for text */
   --color-rust: #f2c230;
-  --color-rust-deep: #a3770a;
+  /* A darker shade of the same gold. The old #a3770a managed only 3.9:1 on
+     the paper, and it carries real text: the heart-dog label, preset
+     taglines, "Lacks ..." in the Lab, champion titles. */
+  --color-rust-deep: #8f6708;
   --color-clay: #4b4faf;
   /* bad / danger */
   --color-berry: #e0503f;
