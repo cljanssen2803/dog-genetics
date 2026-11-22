@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { LAB_BY_KEY, LAB_FEATURES, blankDraft, buildDraft, buildStandard, toggleFeature } from './lab';
-import { blankStandard } from '../engine/standard';
+import { blankStandard, geneGoals, traitGoals } from '../engine/standard';
 import { LOCUS_BY_KEY } from '../engine/loci';
 import { ALL_TRAITS } from '../engine/traits';
 
@@ -73,10 +73,10 @@ describe('every Lab feature', () => {
     const standard = buildStandard(LAB_FEATURES.map((f) => f.key), 'everything');
     const knownTraits = new Set<string>(ALL_TRAITS);
 
-    for (const trait of Object.keys(standard.traitGoals)) {
-      expect(knownTraits.has(trait), `goal names unknown trait "${trait}"`).toBe(true);
+    for (const goal of traitGoals(standard)) {
+      expect(knownTraits.has(goal.trait), `goal names unknown trait "${goal.trait}"`).toBe(true);
     }
-    for (const gene of standard.geneGoals ?? []) {
+    for (const gene of geneGoals(standard)) {
       const locus = LOCUS_BY_KEY[gene.locus];
       expect(locus, `gene goal names unknown gene "${gene.locus}"`).toBeDefined();
       const known = new Set(locus.alleles.map((a) => a.code));

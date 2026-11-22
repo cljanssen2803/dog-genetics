@@ -16,6 +16,7 @@ import { del, get, set } from 'idb-keyval';
 import type { Project } from './project';
 import { ensureIds, renameProject } from './project';
 import { hetOf } from '../engine/dog';
+import { migrateStandard } from '../engine/standard';
 import { Rng, hashString } from '../engine/rng';
 import { QUIRKS } from '../engine/quirks';
 import { LOCI } from '../engine/loci';
@@ -186,6 +187,15 @@ export async function deleteProject(id: string): Promise<void> {
  * never break an existing game.
  */
 function migrate(project: Project): Project {
+  // Goals used to live in seven separate fields; they are one list now.
+  // The club keeps a copy of the standard for any fashion the player can
+  // still drop, so those need converting too or dropping one would restore
+  // a standard the game no longer understands.
+  migrateStandard(project.standard);
+  for (const proposal of project.club?.proposals ?? []) {
+    if (proposal.revert) migrateStandard(proposal.revert);
+  }
+
   project.candidates ??= [];
   project.discoveries ??= [];
   project.log ??= [];

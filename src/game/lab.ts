@@ -22,7 +22,17 @@ import type { Genotype } from '../engine/loci';
 import { QUIRKS } from '../engine/quirks';
 import { type EarType, type TailType } from '../engine/phenotype';
 import { type PolyTrait, poundsToSize } from '../engine/traits';
-import { type BreedStandard, type GeneGoal, type Goal, type Priority, blankStandard } from '../engine/standard';
+import {
+  type BreedStandard,
+  type DerivedKey,
+  type GeneGoal,
+  type Goal,
+  type Priority,
+  blankStandard,
+  colourGoal,
+  removeGoal,
+  setGoal,
+} from '../engine/standard';
 
 export type LabGroup = 'size' | 'coat' | 'colour' | 'markings' | 'build' | 'ears' | 'tail' | 'temperament';
 
@@ -104,7 +114,17 @@ function showsDarkPigment(b: BreedProfile): number {
   return notRed * clamp01(dominantBlack + (1 - dominantBlack) * aa);
 }
 
-const g = (priority: Priority, low: number, high: number, aLow: number, aHigh: number): Goal => ({
+/** Shorthand: a wish about one measurable trait, as a range. */
+const g = (
+  trait: PolyTrait,
+  priority: Priority,
+  low: number,
+  high: number,
+  aLow: number,
+  aHigh: number,
+): Goal => ({
+  kind: 'trait',
+  trait,
   mode: 'range',
   priority,
   preferredLow: low,
@@ -113,11 +133,28 @@ const g = (priority: Priority, low: number, high: number, aLow: number, aHigh: n
   acceptableHigh: aHigh,
 });
 
-/** Add a named-gene goal to a standard, without duplicating it. */
-function wantGene(standard: BreedStandard, gene: GeneGoal) {
-  standard.geneGoals ??= [];
-  if (standard.geneGoals.some((g) => g.locus === gene.locus && g.allele === gene.allele)) return;
-  standard.geneGoals.push(gene);
+/** The same, for something worked out from the coat. */
+const dg = (
+  derived: DerivedKey,
+  priority: Priority,
+  low: number,
+  high: number,
+  aLow: number,
+  aHigh: number,
+): Goal => ({
+  kind: 'derived',
+  derived,
+  mode: 'range',
+  priority,
+  preferredLow: low,
+  preferredHigh: high,
+  acceptableLow: aLow,
+  acceptableHigh: aHigh,
+});
+
+/** Add a named-gene goal, without duplicating one already asked for. */
+function wantGene(standard: BreedStandard, gene: Omit<GeneGoal, 'kind'>) {
+  setGoal(standard, { kind: 'gene', ...gene });
 }
 
 function setPair(draft: Draft, locus: string, a: string, b = a) {
@@ -156,7 +193,7 @@ const sizeFeatures: LabFeature[] = SIZE_BANDS.map((band) => ({
     d.traits.size = poundsToSize(band.lbs);
   },
   goal: (s) => {
-    s.traitGoals.size = g(4, band.low, band.high, Math.round(band.low * 0.8), Math.round(band.high * 1.2));
+    setGoal(s, g('size', 4, band.low, band.high, Math.round(band.low * 0.8), Math.round(band.high * 1.2)));
   },
 }));
 
@@ -176,7 +213,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'curl', 'cu');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['smooth', 'short'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['smooth', 'short'], priority: 3 });
     },
   },
   {
@@ -194,7 +231,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'curl', 'cu');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['silky', 'doubleThick'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['silky', 'doubleThick'], priority: 3 });
     },
   },
   {
@@ -211,7 +248,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'curl', 'cu');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['long'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['long'], priority: 3 });
     },
   },
   {
@@ -229,7 +266,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'curl', 'cu');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['wire'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['wire'], priority: 3 });
     },
   },
   {
@@ -248,7 +285,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'furnishings', 'F');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['curly'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['curly'], priority: 3 });
     },
   },
   {
@@ -267,7 +304,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'furnishings', 'F');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['wavyFurnished'], priority: 3 };
+      setGoal(s, { kind: 'coat', kinds: ['wavyFurnished'], priority: 3 });
     },
   },
   {
@@ -287,7 +324,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'furnishings', 'f');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['corded'], priority: 4 };
+      setGoal(s, { kind: 'coat', kinds: ['corded'], priority: 4 });
     },
   },
   {
@@ -307,7 +344,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'hairlessDom', 'Hd', 'hd');
     },
     goal: (s) => {
-      s.coatGoal = { kinds: ['hairless'], priority: 4 };
+      setGoal(s, { kind: 'coat', kinds: ['hairless'], priority: 4 });
     },
   },
   {
@@ -323,7 +360,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'shedding', 'sh');
     },
     goal: (s) => {
-      s.derivedGoals.shedding = g(3, 0, 25, 0, 40);
+      setGoal(s, dg('shedding', 3, 0, 25, 0, 40));
     },
   },
   {
@@ -343,7 +380,7 @@ const coatFeatures: LabFeature[] = [
       setPair(d, 'undercoat', 'U');
     },
     goal: (s) => {
-      s.derivedGoals.coldTolerance = { mode: 'higher', priority: 3 };
+      setGoal(s, { kind: 'derived', derived: 'coldTolerance', mode: 'higher', priority: 3 });
     },
   },
 ];
@@ -364,7 +401,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'D');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'black', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'black', priority: 2 });
     },
   },
   {
@@ -383,7 +420,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'D');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'chocolate', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'chocolate', priority: 2 });
     },
   },
   {
@@ -402,7 +439,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'd');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'blue', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'blue', priority: 2 });
     },
   },
   {
@@ -421,7 +458,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'd');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'lilac', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'lilac', priority: 2 });
     },
   },
   {
@@ -439,7 +476,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'intensity', 'I');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'red', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'red', priority: 2 });
     },
   },
   {
@@ -459,7 +496,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'intensity', 'I');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'dudley', priority: 3 };
+      setGoal(s, { kind: 'colour', text: 'dudley', priority: 3 });
     },
   },
   {
@@ -483,7 +520,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'intensity', 'i');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'cream', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'cream', priority: 2 });
     },
   },
   {
@@ -500,7 +537,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusA', 'ay');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'brindle', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'brindle', priority: 2 });
     },
   },
   {
@@ -521,7 +558,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusA', 'at');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'tan points', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'tan points', priority: 2 });
     },
   },
   {
@@ -540,7 +577,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'D');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'fawn sable', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'fawn sable', priority: 2 });
     },
   },
   {
@@ -559,7 +596,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusD', 'd');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'blue fawn', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'blue fawn', priority: 2 });
     },
   },
   {
@@ -577,7 +614,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'locusA', 'aw');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'wolf sable', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'wolf sable', priority: 2 });
     },
   },
   {
@@ -595,7 +632,7 @@ const colourFeatures: LabFeature[] = [
       setPair(d, 'cocoa', 'co');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'cocoa', priority: 2 };
+      setGoal(s, { kind: 'colour', text: 'cocoa', priority: 2 });
     },
   },
 ];
@@ -616,7 +653,7 @@ const markingFeatures: LabFeature[] = [
       if (d.genotype.locusA[0] === 'a') setPair(d, 'locusA', 'ay');
     },
     goal: (s) => {
-      s.colorGoal = { text: `${s.colorGoal?.text ? s.colorGoal.text + ' with a ' : ''}mask`, priority: 2 };
+      setGoal(s, { kind: 'colour', text: `${colourGoal(s)?.text ? colourGoal(s)!.text + ' with a ' : ''}mask`, priority: 2 });
     },
   },
   {
@@ -635,7 +672,7 @@ const markingFeatures: LabFeature[] = [
       if (d.genotype.locusK[0] === 'ky' && d.genotype.locusA[0] === 'ay') setPair(d, 'locusK', 'KB');
     },
     goal: (s) => {
-      s.colorGoal = { text: `${s.colorGoal?.text ? s.colorGoal.text + ' ' : ''}merle`, priority: 2 };
+      setGoal(s, { kind: 'colour', text: `${colourGoal(s)?.text ? colourGoal(s)!.text + ' ' : ''}merle`, priority: 2 });
     },
   },
   {
@@ -654,7 +691,7 @@ const markingFeatures: LabFeature[] = [
       setPair(d, 'locusE', 'E');
     },
     goal: (s) => {
-      s.colorGoal = { text: 'harlequin', priority: 3 };
+      setGoal(s, { kind: 'colour', text: 'harlequin', priority: 3 });
     },
   },
   {
@@ -670,7 +707,7 @@ const markingFeatures: LabFeature[] = [
       setPair(d, 'locusS', 'sp');
     },
     goal: (s) => {
-      s.colorGoal = { text: `${s.colorGoal?.text ? s.colorGoal.text + ' and ' : ''}white`, priority: 2 };
+      setGoal(s, { kind: 'colour', text: `${colourGoal(s)?.text ? colourGoal(s)!.text + ' and ' : ''}white`, priority: 2 });
     },
   },
   {
@@ -734,7 +771,7 @@ const buildFeatures: LabFeature[] = [
       d.traits.muzzle = 12;
     },
     goal: (s) => {
-      s.traitGoals.muzzle = g(3, 0, 28, 0, 40);
+      setGoal(s, g('muzzle', 3, 0, 28, 0, 40));
     },
   },
   {
@@ -749,7 +786,7 @@ const buildFeatures: LabFeature[] = [
       d.traits.muzzle = 86;
     },
     goal: (s) => {
-      s.traitGoals.muzzle = g(3, 72, 100, 60, 100);
+      setGoal(s, g('muzzle', 3, 72, 100, 60, 100));
     },
   },
   {
@@ -764,7 +801,7 @@ const buildFeatures: LabFeature[] = [
       d.traits.substance = 18;
     },
     goal: (s) => {
-      s.traitGoals.substance = g(3, 0, 34, 0, 48);
+      setGoal(s, g('substance', 3, 0, 34, 0, 48));
     },
   },
   {
@@ -779,7 +816,7 @@ const buildFeatures: LabFeature[] = [
       d.traits.substance = 90;
     },
     goal: (s) => {
-      s.traitGoals.substance = g(3, 78, 100, 64, 100);
+      setGoal(s, g('substance', 3, 78, 100, 64, 100));
     },
   },
 ];
@@ -803,7 +840,7 @@ const earFeatures: LabFeature[] = EARS.map((e) => ({
     d.traits.earSet = e.value;
   },
   goal: (s) => {
-    s.earGoal = { types: [e.type], priority: 2 };
+    setGoal(s, { kind: 'ears', types: [e.type], priority: 2 });
   },
 }));
 
@@ -897,7 +934,7 @@ const tailFeatures: LabFeature[] = TAILS.map((t) => ({
     if (t.type === 'screw') d.traits.muzzle = Math.min(d.traits.muzzle, 20);
   },
   goal: (s) => {
-    s.tailGoal = { types: [t.type], priority: 2 };
+    setGoal(s, { kind: 'tail', types: [t.type], priority: 2 });
   },
 }));
 
@@ -956,7 +993,7 @@ const temperamentFeatures: LabFeature[] = TEMPERAMENTS.map((t) => ({
     d.traits[t.trait] = t.value;
   },
   goal: (s) => {
-    s.traitGoals[t.trait] = t.low === 0 ? { mode: 'lower', priority: 3 } : { mode: 'higher', priority: 3 };
+    setGoal(s, { kind: 'trait', trait: t.trait, mode: t.low === 0 ? 'lower' : 'higher', priority: 3 });
   },
 }));
 
@@ -1074,7 +1111,7 @@ export function buildStandard(selected: string[], name: string): BreedStandard {
   // away entirely rather than quietly becoming a requirement they have to
   // meet — which in a one-dog chase it would.
   if (!selected.some((k) => LAB_BY_KEY[k]?.group === 'size')) {
-    delete standard.traitGoals.size;
+    removeGoal(standard, 'size');
   }
   for (const key of selected) LAB_BY_KEY[key]?.goal(standard);
   standard.vision = selected.map((k) => LAB_BY_KEY[k]?.label.toLowerCase()).filter(Boolean).join(', ');
@@ -1095,23 +1132,20 @@ export function buildStandard(selected: string[], name: string): BreedStandard {
  * Nothing new is added. Anything left alone stays left alone.
  */
 export function asOneDogWish(standard: BreedStandard): BreedStandard {
-  const wish: BreedStandard = structuredClone(standard);
   const lift = (p: Priority): Priority => (p > 0 && p < 3 ? 3 : p);
-
-  for (const [key, goal] of Object.entries(wish.traitGoals)) {
-    if (goal) wish.traitGoals[key as keyof typeof wish.traitGoals] = { ...goal, priority: lift(goal.priority) };
-  }
-  for (const [key, goal] of Object.entries(wish.derivedGoals)) {
-    if (goal) wish.derivedGoals[key as keyof typeof wish.derivedGoals] = { ...goal, priority: lift(goal.priority) };
-  }
-  if (wish.coatGoal) wish.coatGoal = { ...wish.coatGoal, priority: lift(wish.coatGoal.priority) };
-  if (wish.earGoal) wish.earGoal = { ...wish.earGoal, priority: lift(wish.earGoal.priority) };
-  if (wish.tailGoal) wish.tailGoal = { ...wish.tailGoal, priority: lift(wish.tailGoal.priority) };
-  // Colour is matched on words rather than measured, so it needs the top
-  // level to count toward "this is the dog".
-  if (wish.colorGoal && wish.colorGoal.priority > 0) wish.colorGoal = { ...wish.colorGoal, priority: 4 };
-  wish.geneGoals = (wish.geneGoals ?? []).map((g) => ({ ...g, priority: lift(g.priority) }));
-  return wish;
+  return {
+    ...structuredClone(standard),
+    goals: standard.goals.map((goal) =>
+      goal.priority === 0
+        ? goal
+        : {
+            ...goal,
+            // Colour is matched on words rather than measured, so it takes
+            // the top level before it counts toward "this is the dog".
+            priority: goal.kind === 'colour' ? 4 : lift(goal.priority),
+          },
+    ),
+  };
 }
 
 // ---------------------------------------------------------------------------

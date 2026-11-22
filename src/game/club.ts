@@ -28,7 +28,19 @@
  */
 
 import { Rng, hashString } from '../engine/rng';
-import { type BreedStandard, type Goal, type Priority } from '../engine/standard';
+import {
+  type BreedStandard,
+  coatGoal,
+  colourGoal,
+  earGoal,
+  type Priority,
+  type Range,
+  setGoal,
+  tailGoal,
+  traitGoal,
+  type TraitGoal,
+  traitGoals,
+} from '../engine/standard';
 import { TRAITS, type PolyTrait, sizeToPounds } from '../engine/traits';
 import {
   type CoatKind,
@@ -50,7 +62,7 @@ import { type Project, activeDogs, addLog, breedingPopulation, searchOutsideDogs
 /** What following a fashion would change in the standard. Stored, so it must be plain data. */
 export type FashionChange =
   | { kind: 'colour'; text: string; priority: Priority }
-  | { kind: 'trait'; trait: PolyTrait; goal: Goal }
+  | { kind: 'trait'; trait: PolyTrait; goal: Range & { priority: Priority } }
   | { kind: 'coat'; kinds: CoatKind[]; priority: Priority }
   | { kind: 'ears'; types: EarType[]; priority: Priority }
   | { kind: 'tail'; types: TailType[]; priority: Priority };
@@ -119,21 +131,22 @@ export function pendingProposal(project: Project): ClubProposal | null {
 /** The standard as it would be if this fashion were followed. */
 export function applyFashion(standard: BreedStandard, change: FashionChange): BreedStandard {
   const next: BreedStandard = structuredClone(standard);
+  // Each fashion is one goal replacing, or joining, the list.
   switch (change.kind) {
     case 'colour':
-      next.colorGoal = { text: change.text, priority: change.priority };
+      setGoal(next, { kind: 'colour', text: change.text, priority: change.priority });
       break;
     case 'trait':
-      next.traitGoals[change.trait] = change.goal;
+      setGoal(next, { kind: 'trait', trait: change.trait, ...change.goal });
       break;
     case 'coat':
-      next.coatGoal = { kinds: change.kinds, priority: change.priority };
+      setGoal(next, { kind: 'coat', kinds: change.kinds, priority: change.priority });
       break;
     case 'ears':
-      next.earGoal = { types: change.types, priority: change.priority };
+      setGoal(next, { kind: 'ears', types: change.types, priority: change.priority });
       break;
     case 'tail':
-      next.tailGoal = { types: change.types, priority: change.priority };
+      setGoal(next, { kind: 'tail', types: change.types, priority: change.priority });
       break;
   }
   return next;
@@ -307,7 +320,7 @@ function base(project: Project, rng: Rng): Pick<ClubProposal, 'id' | 'month' | '
 
 /** A colour that some dog in the kennel already wears — so it is reachable — but the standard does not ask for. */
 function colourFashion(project: Project, rng: Rng): ClubProposal | null {
-  const wanted = (project.standard.colorGoal?.text ?? '').toLowerCase();
+  const wanted = (colourGoal(project.standard)?.text ?? '').toLowerCase();
   const counts = new Map<string, number>();
   for (const d of activeDogs(project)) {
     const name = resolveColor(d.genotype).name;
@@ -324,7 +337,7 @@ function colourFashion(project: Project, rng: Rng): ClubProposal | null {
     `The club's new president keeps ${lower} dogs. Nobody is saying it out loud, but ${lower} is winning.`,
     `A film with a ${lower} dog in it has done something to the public. Enquiries for ${lower} puppies have tripled.`,
   ];
-  const priority: Priority = Math.max(3, project.standard.colorGoal?.priority ?? 0) as Priority;
+  const priority: Priority = Math.max(3, colourGoal(project.standard)?.priority ?? 0) as Priority;
   return {
     ...base(project, rng),
     title: `${colour} is in`,
@@ -336,12 +349,12 @@ function colourFashion(project: Project, rng: Rng): ClubProposal | null {
 }
 
 function sizeFashion(project: Project, rng: Rng): ClubProposal | null {
-  const goal = project.standard.traitGoals.size;
+  const goal = traitGoal(project.standard, 'size');
   if (!goal || goal.mode !== 'range' || goal.priority === 0) return null;
   const smaller = rng.chance(0.5);
   const factor = smaller ? 0.86 : 1.16;
   const r = (v: number | undefined, fallback: number) => Math.round((v ?? fallback) * factor);
-  const next: Goal = {
+  const next: TraitGoal = {
     ...goal,
     preferredLow: r(goal.preferredLow, 20),
     preferredHigh: r(goal.preferredHigh, 60),
@@ -364,15 +377,15 @@ function traitFashion(project: Project, rng: Rng): ClubProposal | null {
   // Fashion is about looks and manner, never about soundness: nobody's club
   // ever asked for less stability or a shorter life.
   const unfashionable = new Set<string>(['size', 'stability', 'structure', 'longevity', 'fertility', 'handling']);
-  const options = Object.entries(project.standard.traitGoals).filter(
+  const options = traitGoals(project.standard).map((g) => [g.trait, g] as const).filter(
     ([k, g]) => !unfashionable.has(k) && g && g.priority >= 2 && g.mode === 'range',
-  ) as [PolyTrait, Goal][];
+  ) as [PolyTrait, TraitGoal][];
   if (options.length === 0) return null;
   const [trait, goal] = rng.pick(options);
   const up = rng.chance(0.5);
   const shift = up ? 10 : -10;
   const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
-  const next: Goal = {
+  const next: TraitGoal = {
     ...goal,
     preferredLow: clamp((goal.preferredLow ?? 40) + shift),
     preferredHigh: clamp((goal.preferredHigh ?? 60) + shift),
@@ -398,8 +411,8 @@ function traitFashion(project: Project, rng: Rng): ClubProposal | null {
 function faultToVirtue(project: Project, rng: Rng): ClubProposal | null {
   const population = breedingPopulation(project);
   if (population.length < 3) return null;
-  const candidates: { trait: PolyTrait; goal: Goal; mean: number; miss: number }[] = [];
-  for (const [k, goal] of Object.entries(project.standard.traitGoals)) {
+  const candidates: { trait: PolyTrait; goal: TraitGoal; mean: number; miss: number }[] = [];
+  for (const [k, goal] of traitGoals(project.standard).map((g) => [g.trait, g] as const)) {
     if (!goal || goal.mode !== 'range' || goal.priority < 2) continue;
     const trait = k as PolyTrait;
     const values = population.map((d) => (trait === 'size' ? sizeToPounds(d.observed.size) : d.observed[trait]));
@@ -413,7 +426,7 @@ function faultToVirtue(project: Project, rng: Rng): ClubProposal | null {
   const c = rng.weighted(candidates, candidates.map((x) => x.miss));
   const isSize = c.trait === 'size';
   const half = isSize ? Math.max(4, c.mean * 0.12) : 9;
-  const next: Goal = {
+  const next: TraitGoal = {
     ...c.goal,
     preferredLow: Math.round(c.mean - half),
     preferredHigh: Math.round(c.mean + half),
@@ -433,13 +446,13 @@ function faultToVirtue(project: Project, rng: Rng): ClubProposal | null {
 }
 
 function earFashion(project: Project, rng: Rng): ClubProposal | null {
-  const current = project.standard.earGoal?.types ?? [];
+  const current = earGoal(project.standard)?.types ?? [];
   const present = new Set<EarType>();
   for (const d of activeDogs(project)) present.add(resolveEars(d.observed.earSet));
   const options = Array.from(present).filter((t) => !current.includes(t));
   if (options.length === 0) return null;
   const type = rng.pick(options);
-  const priority: Priority = Math.max(2, project.standard.earGoal?.priority ?? 0) as Priority;
+  const priority: Priority = Math.max(2, earGoal(project.standard)?.priority ?? 0) as Priority;
   return {
     ...base(project, rng),
     title: `${EAR_LABEL[type]} are the fashion`,
@@ -451,7 +464,7 @@ function earFashion(project: Project, rng: Rng): ClubProposal | null {
 }
 
 function tailFashion(project: Project, rng: Rng): ClubProposal | null {
-  const current = project.standard.tailGoal?.types ?? [];
+  const current = tailGoal(project.standard)?.types ?? [];
   const present = new Set<TailType>();
   for (const d of activeDogs(project)) {
     const lbs = sizeToPounds(d.observed.size);
@@ -460,7 +473,7 @@ function tailFashion(project: Project, rng: Rng): ClubProposal | null {
   const options = Array.from(present).filter((t) => !current.includes(t));
   if (options.length === 0) return null;
   const type = rng.pick(options);
-  const priority: Priority = Math.max(2, project.standard.tailGoal?.priority ?? 0) as Priority;
+  const priority: Priority = Math.max(2, tailGoal(project.standard)?.priority ?? 0) as Priority;
   return {
     ...base(project, rng),
     title: `The ${TAIL_LABEL[type].toLowerCase()} is in`,
@@ -472,13 +485,13 @@ function tailFashion(project: Project, rng: Rng): ClubProposal | null {
 }
 
 function coatFashion(project: Project, rng: Rng): ClubProposal | null {
-  const current = project.standard.coatGoal?.kinds ?? [];
+  const current = coatGoal(project.standard)?.kinds ?? [];
   const present = new Set<CoatKind>();
   for (const d of activeDogs(project)) present.add(resolveCoat(d.genotype, sizeToPounds(d.observed.size)).kind);
   const options = Array.from(present).filter((k) => !current.includes(k));
   if (options.length === 0) return null;
   const kind = rng.pick(options);
-  const priority: Priority = Math.max(3, project.standard.coatGoal?.priority ?? 0) as Priority;
+  const priority: Priority = Math.max(3, coatGoal(project.standard)?.priority ?? 0) as Priority;
   return {
     ...base(project, rng),
     title: `The ${COAT_WORD[kind]} look`,

@@ -18,6 +18,7 @@ import {
   colourMatch,
   isScoreless,
   scoreDog,
+  setGoal,
 } from './standard';
 import { createFounder } from './dog';
 import { Rng } from './rng';
@@ -128,10 +129,8 @@ describe('every score', () => {
 
   it('gives a dog that carries what it needs more credit as a parent than as a pet', () => {
     // A chocolate carrier looks black but is halfway to a chocolate puppy.
-    const standard: BreedStandard = {
-      ...blankStandard('chocolate'),
-      colorGoal: { text: 'chocolate', priority: 4 },
-    };
+    const standard: BreedStandard = { ...blankStandard('chocolate') };
+    setGoal(standard, { kind: 'colour', text: 'chocolate', priority: 4 });
     const carrier = createFounder(new Rng(7), {
       breedKey: 'labrador',
       sex: 'M',

@@ -9,9 +9,17 @@
  */
 
 import { LOCUS_BY_KEY } from '../engine/loci';
-import { TRAITS, type PolyTrait, sizeToPounds } from '../engine/traits';
+import { TRAITS, sizeToPounds } from '../engine/traits';
 import { resolveCoat } from '../engine/phenotype';
-import { DERIVED_LABEL, type DerivedKey, GOAL_HIT, scoreDog } from '../engine/standard';
+import {
+  DERIVED_LABEL,
+  GOAL_HIT,
+  coatGoal,
+  derivedGoals,
+  scoreDog,
+  traitGoal,
+  traitGoals,
+} from '../engine/standard';
 import { type Dog, ageMonths } from '../engine/dog';
 import {
   type GenerationSnapshot,
@@ -76,9 +84,9 @@ export function buildGenerationReport(project: Project): GenerationReport {
   }
 
   // --- Individual traits the player actually cares about -------------------
-  const watched = (Object.keys(project.standard.traitGoals) as PolyTrait[]).filter(
-    (t) => (project.standard.traitGoals[t]?.priority ?? 0) >= 2,
-  );
+  const watched = traitGoals(project.standard)
+    .filter((g) => g.priority >= 2)
+    .map((g) => g.trait);
 
   for (const trait of watched) {
     const now = snapshot.traitAverages[trait];
@@ -202,7 +210,7 @@ export function buildGenerationReport(project: Project): GenerationReport {
   // Which goal is furthest from being met?
   let worstGoal: { label: string; gap: number } | null = null;
   for (const trait of watched) {
-    const goal = project.standard.traitGoals[trait];
+    const goal = traitGoal(project.standard, trait);
     const now = snapshot.traitAverages[trait];
     if (!goal || now === undefined) continue;
     const def = TRAITS[trait];
@@ -505,9 +513,10 @@ export function goalGaps(project: Project): GoalGap[] {
   const gaps: GoalGap[] = [];
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
-  for (const [key, goal] of Object.entries(standard.traitGoals)) {
-    if (!goal || goal.priority < 2) continue;
-    const trait = key as PolyTrait;
+  for (const goal of traitGoals(standard)) {
+    if (goal.priority < 2) continue;
+    const trait = goal.trait;
+    const key = trait as string;
     const def = TRAITS[trait];
 
     if (def.logScale) {
@@ -544,9 +553,10 @@ export function goalGaps(project: Project): GoalGap[] {
     });
   }
 
-  for (const [key, goal] of Object.entries(standard.derivedGoals)) {
-    if (!goal || goal.priority < 2) continue;
-    const derived = key as DerivedKey;
+  for (const goal of derivedGoals(standard)) {
+    if (goal.priority < 2) continue;
+    const derived = goal.derived;
+    const key = derived as string;
     const avg = mean(population.map((d) => resolveCoat(d.genotype, sizeToPounds(d.observed.size))[derived]));
     const centre = goalCentre(goal);
     const inRange =
@@ -564,9 +574,10 @@ export function goalGaps(project: Project): GoalGap[] {
     });
   }
 
-  if (standard.coatGoal && standard.coatGoal.priority >= 2) {
+  const coat = coatGoal(standard);
+  if (coat && coat.priority >= 2) {
     const hits = population.filter((d) =>
-      standard.coatGoal!.kinds.includes(resolveCoat(d.genotype, sizeToPounds(d.observed.size)).kind),
+      coat.kinds.includes(resolveCoat(d.genotype, sizeToPounds(d.observed.size)).kind),
     ).length;
     const share = hits / population.length;
     if (share < 0.75) {
@@ -574,7 +585,7 @@ export function goalGaps(project: Project): GoalGap[] {
         key: 'coatKind',
         label: 'Coat type',
         text: `the right coat type — only ${Math.round(share * 100)}% of your breeding dogs have it`,
-        severity: (1 - share) * 60 * (standard.coatGoal.priority / 4),
+        severity: (1 - share) * 60 * (coat.priority / 4),
         direction: 'mixed',
       });
     }

@@ -12,7 +12,7 @@
  */
 
 import { type Dog, ageMonths, breedingEligibility } from '../engine/dog';
-import { scoreDog } from '../engine/standard';
+import { coatGoal, scoreDog } from '../engine/standard';
 import { TRAITS, type PolyTrait, sizeToPounds } from '../engine/traits';
 import { LOCUS_BY_KEY } from '../engine/loci';
 import { resolveCoat } from '../engine/phenotype';
@@ -300,7 +300,7 @@ function variationFor(
 
   if (gap.key === 'coatKind') {
     // Anyone carrying the right coat genes counts as variation.
-    const kinds = project.standard.coatGoal?.kinds ?? [];
+    const kinds = coatGoal(project.standard)?.kinds ?? [];
     const holder = population.find((d) => kinds.includes(resolveCoat(d.genotype, sizeToPounds(d.observed.size)).kind));
     return { exhausted: !holder, bestDog: holder ?? null, bestValue: holder ? 'the right coat' : '' };
   }

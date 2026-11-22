@@ -19,7 +19,19 @@ import {
   calmnessFrom,
 } from './traits';
 import type { Dog } from './dog';
-import { type CoatKind, type EarType, type TailType, TAIL_LABEL, resolveCoat, resolveColor, resolveEars, resolveTail, geneticHealthFlags } from './phenotype';
+import {
+  type CoatKind,
+  type CoatProfile,
+  type EarType,
+  type TailType,
+  EAR_LABEL,
+  TAIL_LABEL,
+  resolveCoat,
+  resolveColor,
+  resolveEars,
+  resolveTail,
+  geneticHealthFlags,
+} from './phenotype';
 import { copies } from './loci';
 
 export type Priority = 0 | 1 | 2 | 3 | 4;
@@ -37,10 +49,13 @@ export const PRIORITY_WEIGHT: Record<Priority, number> = { 0: 0, 1: 1, 2: 2, 3: 
 
 export type GoalMode = 'range' | 'higher' | 'lower';
 
-export interface Goal {
+/**
+ * The numeric part of a wish about a measurement: what you would prefer and
+ * what you would still accept. In pounds for size, on the 1-100 scale for
+ * everything else.
+ */
+export interface Range {
   mode: GoalMode;
-  priority: Priority;
-  /** Used by "range" goals. In pounds for size, on the 1-100 scale otherwise. */
   preferredLow?: number;
   preferredHigh?: number;
   acceptableLow?: number;
@@ -64,42 +79,197 @@ export const DERIVED_LABEL: Record<DerivedKey, string> = {
 };
 
 /**
- * A GOAL THAT NAMES A GENE
+ * ONE SHAPE FOR EVERY WISH
  *
- * Most wishes are about a measurement ("30–50 lb") or a look the game works
- * out from several genes ("curly", "chocolate"). A few are neither: blue eyes,
- * ticking, short legs. Each is one gene, it either shows or it does not, and
- * there was no way to ask for it — ticking "Blue eyes" in the Lab used to add
- * precisely nothing to the project's goal, so the thing the player had asked
- * for was never scored, never advised on, and never celebrated.
+ * A standard used to hold its goals in seven different shapes: a map of trait
+ * goals, a map of coat-derived goals, and five one-off fields for coat, ears,
+ * tail, colour and named genes. Every piece of code that wanted to walk "all
+ * the goals" therefore had to know about all seven, and each one quietly
+ * grew its own rules. That is how ear and tail goals came to be scored but
+ * never counted toward meeting the standard, and how ticking "Blue eyes" in
+ * the Lab came to add nothing at all: there was simply nowhere to put it.
  *
- * `needed` is how many copies it takes to show: 1 for a dominant like blue
- * eyes, 2 for a recessive.
+ * Now there is one list. Each entry says what kind of wish it is, and the
+ * table of kinds below says how to score it, how to describe it, and when
+ * missing it means the dog does not meet the standard. Adding a new kind of
+ * wish is adding one entry to that table; everything that walks goals picks
+ * it up for free.
  */
-export interface GeneGoal {
-  locus: string;
-  allele: string;
-  /** What to call it on a dog's card: "blue eyes", "short legs". */
-  label: string;
-  needed: 1 | 2;
-  priority: Priority;
+export type Goal =
+  | ({ kind: 'trait'; trait: PolyTrait; priority: Priority } & Range)
+  | ({ kind: 'derived'; derived: DerivedKey; priority: Priority } & Range)
+  | { kind: 'coat'; kinds: CoatKind[]; priority: Priority }
+  | { kind: 'ears'; types: EarType[]; priority: Priority }
+  | { kind: 'tail'; types: TailType[]; priority: Priority }
+  /** Free text, matched against the dog's colour and eye colour. */
+  | { kind: 'colour'; text: string; priority: Priority }
+  /**
+   * One named gene. Blue eyes, ticking, short legs: each is a single gene
+   * that either shows or does not, and none of them is a measurement or a
+   * look worked out from several genes. `needed` is how many copies it takes
+   * to show — 1 for a dominant like blue eyes, 2 for a recessive.
+   */
+  | { kind: 'gene'; locus: string; allele: string; label: string; needed: 1 | 2; priority: Priority };
+
+export type GoalKind = Goal['kind'];
+
+/** Narrowed aliases, for code that only deals in one kind. */
+export type TraitGoal = Extract<Goal, { kind: 'trait' }>;
+export type DerivedGoal = Extract<Goal, { kind: 'derived' }>;
+export type CoatGoal = Extract<Goal, { kind: 'coat' }>;
+export type EarGoal = Extract<Goal, { kind: 'ears' }>;
+export type TailGoal = Extract<Goal, { kind: 'tail' }>;
+export type ColourGoal = Extract<Goal, { kind: 'colour' }>;
+export type GeneGoal = Extract<Goal, { kind: 'gene' }>;
+
+/**
+ * A stable name for one goal, used as the key of its row on a dog's card and
+ * to match the same goal between two dogs. Two goals of the same kind about
+ * the same thing share an id, and a standard never holds two of those.
+ */
+export function goalId(goal: Goal): string {
+  switch (goal.kind) {
+    case 'trait':
+      return goal.trait;
+    case 'derived':
+      return goal.derived;
+    case 'coat':
+      return 'coatKind';
+    case 'ears':
+      return 'ears';
+    case 'tail':
+      return 'tail';
+    case 'colour':
+      return 'color';
+    case 'gene':
+      return `gene:${goal.locus}:${goal.allele}`;
+  }
 }
 
 export interface BreedStandard {
   name: string;
   /** One or two sentences describing the dog, shown at the top of the project. */
   vision: string;
-  traitGoals: Partial<Record<PolyTrait, Goal>>;
-  derivedGoals: Partial<Record<DerivedKey, Goal>>;
+  /** Everything the player asked for, in one list. */
+  goals: Goal[];
+  /** How harshly inherited disease is punished. */
+  healthPriority: Priority;
+}
+
+// ---------------------------------------------------------------------------
+// Opening a standard written before the goals became one list
+// ---------------------------------------------------------------------------
+
+/** The shape standards were stored in before. Only the reader knows about it. */
+interface LegacyStandard {
+  goals?: Goal[];
+  traitGoals?: Partial<Record<PolyTrait, Range & { priority: Priority }>>;
+  derivedGoals?: Partial<Record<DerivedKey, Range & { priority: Priority }>>;
   coatGoal?: { kinds: CoatKind[]; priority: Priority };
   earGoal?: { types: EarType[]; priority: Priority };
   tailGoal?: { types: TailType[]; priority: Priority };
-  /** Free-text colour wish. Scored loosely, mostly for flavour. */
   colorGoal?: { text: string; priority: Priority };
-  /** Single genes the player asked for by name. See GeneGoal. */
-  geneGoals?: GeneGoal[];
-  /** How harshly inherited disease is punished. */
-  healthPriority: Priority;
+  geneGoals?: { locus: string; allele: string; label: string; needed: 1 | 2; priority: Priority }[];
+}
+
+/**
+ * Turn a standard saved in the old seven-field shape into the one list.
+ * Called for every project as it loads, and it is safe to call on a standard
+ * that has already been converted.
+ *
+ * The order matters only for how the goals are listed back to the player, so
+ * it follows the order the old fields were declared in: measurements, then
+ * coat-derived, then coat, ears, tail, colour, genes.
+ */
+export function migrateStandard<T extends { goals?: Goal[] }>(standard: T): T {
+  const old = standard as T & LegacyStandard;
+  if (Array.isArray(old.goals)) return standard;
+
+  const goals: Goal[] = [];
+  for (const [trait, band] of Object.entries(old.traitGoals ?? {})) {
+    if (band) goals.push({ kind: 'trait', trait: trait as PolyTrait, ...band });
+  }
+  for (const [derived, band] of Object.entries(old.derivedGoals ?? {})) {
+    if (band) goals.push({ kind: 'derived', derived: derived as DerivedKey, ...band });
+  }
+  if (old.coatGoal) goals.push({ kind: 'coat', ...old.coatGoal });
+  if (old.earGoal) goals.push({ kind: 'ears', ...old.earGoal });
+  if (old.tailGoal) goals.push({ kind: 'tail', ...old.tailGoal });
+  if (old.colorGoal) goals.push({ kind: 'colour', ...old.colorGoal });
+  for (const gene of old.geneGoals ?? []) goals.push({ kind: 'gene', ...gene });
+
+  standard.goals = goals;
+  delete old.traitGoals;
+  delete old.derivedGoals;
+  delete old.coatGoal;
+  delete old.earGoal;
+  delete old.tailGoal;
+  delete old.colorGoal;
+  delete old.geneGoals;
+  return standard;
+}
+
+// ---------------------------------------------------------------------------
+// Reading and changing the list
+// ---------------------------------------------------------------------------
+
+/** Every goal the player actually cares about (priority above "Don't care"). */
+export function activeGoals(standard: BreedStandard): Goal[] {
+  return (standard.goals ?? []).filter((g) => g.priority > 0);
+}
+
+export function findGoal(standard: BreedStandard, id: string): Goal | undefined {
+  return (standard.goals ?? []).find((g) => goalId(g) === id);
+}
+
+export function traitGoal(standard: BreedStandard, trait: PolyTrait): TraitGoal | undefined {
+  return (standard.goals ?? []).find((g): g is TraitGoal => g.kind === 'trait' && g.trait === trait);
+}
+
+export function derivedGoal(standard: BreedStandard, key: DerivedKey): DerivedGoal | undefined {
+  return (standard.goals ?? []).find((g): g is DerivedGoal => g.kind === 'derived' && g.derived === key);
+}
+
+export function coatGoal(standard: BreedStandard): CoatGoal | undefined {
+  return (standard.goals ?? []).find((g): g is CoatGoal => g.kind === 'coat');
+}
+
+export function earGoal(standard: BreedStandard): EarGoal | undefined {
+  return (standard.goals ?? []).find((g): g is EarGoal => g.kind === 'ears');
+}
+
+export function tailGoal(standard: BreedStandard): TailGoal | undefined {
+  return (standard.goals ?? []).find((g): g is TailGoal => g.kind === 'tail');
+}
+
+export function colourGoal(standard: BreedStandard): ColourGoal | undefined {
+  return (standard.goals ?? []).find((g): g is ColourGoal => g.kind === 'colour');
+}
+
+export function geneGoals(standard: BreedStandard): GeneGoal[] {
+  return (standard.goals ?? []).filter((g): g is GeneGoal => g.kind === 'gene');
+}
+
+export function traitGoals(standard: BreedStandard): TraitGoal[] {
+  return (standard.goals ?? []).filter((g): g is TraitGoal => g.kind === 'trait');
+}
+
+export function derivedGoals(standard: BreedStandard): DerivedGoal[] {
+  return (standard.goals ?? []).filter((g): g is DerivedGoal => g.kind === 'derived');
+}
+
+/** Add a goal, or replace the one already covering the same thing. In place. */
+export function setGoal(standard: BreedStandard, goal: Goal): void {
+  standard.goals ??= [];
+  const id = goalId(goal);
+  const at = standard.goals.findIndex((g) => goalId(g) === id);
+  if (at >= 0) standard.goals[at] = goal;
+  else standard.goals.push(goal);
+}
+
+/** Take a goal out entirely, so nothing walks it and nothing scores it. */
+export function removeGoal(standard: BreedStandard, id: string): void {
+  standard.goals = (standard.goals ?? []).filter((g) => goalId(g) !== id);
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +277,7 @@ export interface BreedStandard {
 // ---------------------------------------------------------------------------
 
 /** Score a single value against a goal, from 0 (miss) to 1 (perfect). */
-function scoreGoal(value: number, goal: Goal): number {
+function scoreGoal(value: number, goal: Range & { priority: Priority }): number {
   if (goal.priority === 0) return 1;
 
   if (goal.mode === 'higher') {
@@ -260,6 +430,201 @@ export function colourGenesFor(text: string): { locus: string; allele: string; l
 /** The per-goal score at which a goal is counted as hit for the pips. */
 export const GOAL_HIT = 0.7;
 
+// ---------------------------------------------------------------------------
+// How each kind of wish is judged
+// ---------------------------------------------------------------------------
+
+/**
+ * Everything an evaluator might need about the dog in front of it, worked out
+ * once. `coat` and `colour` are only computed if something actually asks for
+ * them, because most standards ask for neither.
+ */
+export interface GoalContext {
+  dog: Dog;
+  /** What the dog IS, or what it would PASS ON, depending on the question. */
+  values: Record<PolyTrait, number>;
+  weightLbs: number;
+  readonly coat: CoatProfile;
+  readonly colour: ReturnType<typeof resolveColor>;
+  useBreedingValue: boolean;
+}
+
+interface GoalKindDef<G extends Goal> {
+  /** The row's name on a dog's card. */
+  label(goal: G): string;
+  /** What this dog actually is, in words, for that row. */
+  actual(goal: G, ctx: GoalContext): string;
+  /** 0 to 1: how well this dog answers the wish. */
+  score(goal: G, ctx: GoalContext): number;
+  /**
+   * Whether the wish is met at all. Asked separately from the score because
+   * they are different questions — a dog carrying the target coat scores
+   * well as a parent while plainly not having the coat itself.
+   */
+  satisfied(goal: G, ctx: GoalContext): boolean;
+  /**
+   * The priority at which missing this wish means the dog does not meet the
+   * standard. Three ("High") for almost everything: if you said a thing
+   * mattered a lot and the dog has not got it, the dog is not what you asked
+   * for. Colour is the exception, because it is matched on words rather than
+   * measured, so it only blocks when you marked it "Very high".
+   */
+  blocksAt: Priority;
+}
+
+/** Score a value against a wish about a measurement, in either direction. */
+function scoreRange(goal: (TraitGoal | DerivedGoal), value: number): number {
+  return scoreGoal(value, goal);
+}
+
+const GOAL_KINDS: { [K in GoalKind]: GoalKindDef<Extract<Goal, { kind: K }>> } = {
+  trait: {
+    label: (goal) => TRAITS[goal.trait].label,
+    actual: (goal, ctx) => {
+      const def = TRAITS[goal.trait];
+      const shown = def.logScale ? sizeToPounds(ctx.values[goal.trait]) : ctx.values[goal.trait];
+      return def.logScale ? `${shown.toFixed(shown < 20 ? 1 : 0)} lb` : `${Math.round(shown)}`;
+    },
+    score: (goal, ctx) => {
+      const def = TRAITS[goal.trait];
+      const raw = ctx.values[goal.trait];
+      return scoreRange(goal, def.logScale ? sizeToPounds(raw) : raw);
+    },
+    // Inside the range you said you would accept, which is looser than the
+    // range you said you preferred.
+    satisfied: (goal, ctx) => GOAL_KINDS.trait.score(goal, ctx) >= 0.35,
+    blocksAt: 3,
+  },
+
+  derived: {
+    label: (goal) => DERIVED_LABEL[goal.derived],
+    actual: (goal, ctx) => `${Math.round(ctx.coat[goal.derived])}`,
+    score: (goal, ctx) => scoreRange(goal, ctx.coat[goal.derived]),
+    satisfied: (goal, ctx) => GOAL_KINDS.derived.score(goal, ctx) >= 0.35,
+    blocksAt: 3,
+  },
+
+  coat: {
+    label: () => 'Coat type',
+    actual: (goal, ctx) =>
+      goal.kinds.includes(ctx.coat.kind) || !ctx.useBreedingValue
+        ? ctx.coat.label
+        : `${ctx.coat.label} (carries the target coat)`,
+    /**
+     * What the dog IS scores one way; what it can PRODUCE scores another.
+     *
+     * Coat genes are mostly recessive, so the first cross between two breeds
+     * almost never shows the coat you want — it just carries it. Judged
+     * purely on appearance those first-cross dogs score terribly, and a
+     * sensible player culls the only animals holding the genes they need.
+     * That is a valley with no way across. So when the question is "what
+     * will this dog give me?", a dog carrying every gene the target coat
+     * needs gets most of the credit.
+     */
+    score: (goal, ctx) => {
+      const hit = goal.kinds.includes(ctx.coat.kind);
+      if (hit) return 1;
+      return ctx.useBreedingValue ? Math.max(0.1, coatPotential(ctx.dog, goal.kinds)) : 0.1;
+    },
+    satisfied: (goal, ctx) => goal.kinds.includes(ctx.coat.kind),
+    blocksAt: 3,
+  },
+
+  ears: {
+    label: () => 'Ear carriage',
+    actual: (_goal, ctx) => resolveEars(ctx.values.earSet),
+    score: (goal, ctx) => (goal.types.includes(resolveEars(ctx.values.earSet)) ? 1 : 0.2),
+    satisfied: (goal, ctx) => goal.types.includes(resolveEars(ctx.values.earSet)),
+    blocksAt: 3,
+  },
+
+  tail: {
+    label: () => 'Tail',
+    actual: (_goal, ctx) => TAIL_LABEL[tailOf(ctx)],
+    score: (goal, ctx) => (goal.types.includes(tailOf(ctx)) ? 1 : 0.2),
+    satisfied: (goal, ctx) => goal.types.includes(tailOf(ctx)),
+    blocksAt: 3,
+  },
+
+  colour: {
+    label: () => 'Colour',
+    actual: (goal, ctx) => {
+      const said = `${ctx.colour.name}, ${ctx.colour.eyeName} eyes`;
+      return GOAL_KINDS.colour.satisfied(goal, ctx) ? said : `${said} — not what you asked for`;
+    },
+    score: (goal, ctx) => {
+      const fraction = colourMatch(goal.text.toLowerCase().trim(), ctx.colour);
+      let score = Math.max(0.25, fraction);
+      // Carrying the genes a colour needs is real progress toward a puppy
+      // that shows it, so a parent gets credit for it.
+      if (fraction < GOAL_HIT && ctx.useBreedingValue) {
+        const needed = colourGenesFor(goal.text.toLowerCase().trim());
+        if (needed.length > 0) {
+          const carried = needed.filter((g) => ctx.dog.genotype[g.locus]?.includes(g.allele)).length;
+          score = Math.max(score, 0.25 + 0.55 * (carried / needed.length));
+        }
+      }
+      return score;
+    },
+    satisfied: (goal, ctx) => colourMatch(goal.text.toLowerCase().trim(), ctx.colour) >= GOAL_HIT,
+    // Words, not a measurement, so it only decides "meets the standard" when
+    // the player marked it Very high.
+    blocksAt: 4,
+  },
+
+  gene: {
+    label: (goal) => goal.label.charAt(0).toUpperCase() + goal.label.slice(1),
+    actual: (goal, ctx) => {
+      const have = copies(ctx.dog.genotype, goal.locus, goal.allele);
+      return have >= goal.needed ? 'Yes' : have > 0 ? 'Carries it, does not show it' : 'No';
+    },
+    score: (goal, ctx) => {
+      const have = copies(ctx.dog.genotype, goal.locus, goal.allele);
+      if (have >= goal.needed) return 1;
+      return ctx.useBreedingValue && have > 0 ? 0.7 : have > 0 ? 0.3 : 0.1;
+    },
+    satisfied: (goal, ctx) => copies(ctx.dog.genotype, goal.locus, goal.allele) >= goal.needed,
+    blocksAt: 3,
+  },
+};
+
+/**
+ * What a goal asks for, in words, with no dog involved. Used wherever the
+ * standard is listed back to the player.
+ *
+ * Because this walks the same list as the scoring does, a standard can no
+ * longer be displayed with some of its goals quietly missing — the "what you
+ * are aiming at" card used to list trait, coat-derived, coat and colour
+ * goals, and simply never mentioned ears, tail or named genes.
+ */
+export function describeGoal(goal: Goal): { label: string; target: string } {
+  const label = GOAL_KINDS[goal.kind].label(goal as never);
+  switch (goal.kind) {
+    case 'trait':
+    case 'derived': {
+      if (goal.mode === 'higher') return { label, target: 'as high as possible' };
+      if (goal.mode === 'lower') return { label, target: 'as low as possible' };
+      const unit = goal.kind === 'trait' && TRAITS[goal.trait].logScale ? ' lb' : '';
+      return { label, target: `${goal.preferredLow}–${goal.preferredHigh}${unit}` };
+    }
+    case 'coat':
+      return { label, target: goal.kinds.join(', ') };
+    case 'ears':
+      return { label, target: goal.types.map((t) => EAR_LABEL[t].toLowerCase()).join(' or ') };
+    case 'tail':
+      return { label, target: goal.types.map((t) => TAIL_LABEL[t].toLowerCase()).join(' or ') };
+    case 'colour':
+      return { label, target: goal.text };
+    case 'gene':
+      return { label, target: 'required' };
+  }
+}
+
+/** The tail a dog is drawn with. Read from what it grew, not what it carries. */
+function tailOf(ctx: GoalContext): TailType {
+  return resolveTail(ctx.dog.genotype, ctx.dog.observed.tailSet, ctx.dog.observed.muzzle, ctx.coat.kind, ctx.weightLbs);
+}
+
 export function scoreDog(
   dog: Dog,
   standard: BreedStandard,
@@ -278,23 +643,35 @@ export function scoreDog(
   let weightTotal = 0;
   let meets = true;
 
-  // --- Polygenic trait goals ---------------------------------------------
-  for (const [traitKey, goal] of Object.entries(standard.traitGoals)) {
-    const trait = traitKey as PolyTrait;
-    if (!goal || goal.priority === 0) continue;
-    const def = TRAITS[trait];
+  // One pass over one list. Each goal is handed to the entry in GOAL_KINDS
+  // that knows how to judge it, and the same three rules then apply to all
+  // of them: the weighted score, whether it counts as hit, and whether
+  // missing it means this dog does not meet the standard.
+  const context: GoalContext = {
+    dog,
+    values,
+    weightLbs: sizeToPounds(values.size),
+    get coat() {
+      return coatCache ?? (coatCache = resolveCoat(dog.genotype, sizeToPounds(values.size)));
+    },
+    get colour() {
+      return colourCache ?? (colourCache = resolveColor(dog.genotype));
+    },
+    useBreedingValue,
+  };
+  let coatCache: CoatProfile | undefined;
+  let colourCache: ReturnType<typeof resolveColor> | undefined;
 
-    const raw = values[trait];
-    const displayValue = def.logScale ? sizeToPounds(raw) : raw;
-    const score = scoreGoal(displayValue, goal);
+  for (const goal of standard.goals ?? []) {
+    if (goal.priority === 0) continue;
+    const kind = GOAL_KINDS[goal.kind];
+    const score = kind.score(goal as never, context);
     const weight = PRIORITY_WEIGHT[goal.priority];
 
     breakdown.push({
-      key: trait,
-      label: def.label,
-      actual: def.logScale
-        ? `${displayValue.toFixed(displayValue < 20 ? 1 : 0)} lb`
-        : `${Math.round(displayValue)}`,
+      key: goalId(goal),
+      label: kind.label(goal as never),
+      actual: kind.actual(goal as never, context),
       score,
       priority: goal.priority,
       weight,
@@ -302,158 +679,11 @@ export function scoreDog(
 
     weightedSum += score * weight;
     weightTotal += weight;
-    if (goal.priority >= 3 && score < 0.35) meets = false;
-  }
 
-  // --- Coat-derived goals -------------------------------------------------
-  const weightLbs = sizeToPounds(values.size);
-  const coat = resolveCoat(dog.genotype, weightLbs);
-
-  for (const [key, goal] of Object.entries(standard.derivedGoals)) {
-    const derived = key as DerivedKey;
-    if (!goal || goal.priority === 0) continue;
-    const value = coat[derived];
-    const score = scoreGoal(value, goal);
-    const weight = PRIORITY_WEIGHT[goal.priority];
-
-    breakdown.push({
-      key: derived,
-      label: DERIVED_LABEL[derived],
-      actual: `${Math.round(value)}`,
-      score,
-      priority: goal.priority,
-      weight,
-    });
-
-    weightedSum += score * weight;
-    weightTotal += weight;
-    if (goal.priority >= 3 && score < 0.35) meets = false;
-  }
-
-  // --- Categorical goals --------------------------------------------------
-  if (standard.coatGoal && standard.coatGoal.priority > 0) {
-    const hit = standard.coatGoal.kinds.includes(coat.kind);
-    const weight = PRIORITY_WEIGHT[standard.coatGoal.priority];
-
-    // What the dog IS scores one way; what it can PRODUCE scores another.
-    //
-    // Coat genes are mostly recessive, so the first cross between two breeds
-    // almost never shows the coat you want — it just carries it. Judged purely
-    // on appearance those first-cross dogs score terribly, and a sensible
-    // player culls the only animals holding the genes they need. That is a
-    // valley with no way across.
-    //
-    // So when we are asking "what will this dog give me?", a dog carrying
-    // every gene the target coat requires gets most of the credit even though
-    // it does not wear the coat itself.
-    const potential = coatPotential(dog, standard.coatGoal.kinds);
-    const score = useBreedingValue ? Math.max(hit ? 1 : 0.1, potential) : hit ? 1 : 0.1;
-
-    breakdown.push({
-      key: 'coatKind',
-      label: 'Coat type',
-      actual: hit || !useBreedingValue ? coat.label : `${coat.label} (carries the target coat)`,
-      score,
-      priority: standard.coatGoal.priority,
-      weight,
-    });
-    weightedSum += score * weight;
-    weightTotal += weight;
-    if (standard.coatGoal.priority >= 3 && !hit) meets = false;
-  }
-
-  if (standard.earGoal && standard.earGoal.priority > 0) {
-    const ears = resolveEars(values.earSet);
-    const hit = standard.earGoal.types.includes(ears);
-    const weight = PRIORITY_WEIGHT[standard.earGoal.priority];
-    breakdown.push({
-      key: 'ears',
-      label: 'Ear carriage',
-      actual: ears,
-      score: hit ? 1 : 0.2,
-      priority: standard.earGoal.priority,
-      weight,
-    });
-    weightedSum += (hit ? 1 : 0.2) * weight;
-    weightTotal += weight;
-    // Ear and tail goals used to be scored but never counted toward "meets
-    // the standard", unlike every other kind of goal. So a dog could be
-    // declared a perfect fit while visibly having the wrong ears.
-    if (standard.earGoal.priority >= 3 && !hit) meets = false;
-  }
-
-  if (standard.tailGoal && standard.tailGoal.priority > 0) {
-    const tail = resolveTail(dog.genotype, dog.observed.tailSet, dog.observed.muzzle, coat.kind, weightLbs);
-    const hit = standard.tailGoal.types.includes(tail);
-    const weight = PRIORITY_WEIGHT[standard.tailGoal.priority];
-    breakdown.push({
-      key: 'tail',
-      label: 'Tail',
-      actual: TAIL_LABEL[tail],
-      score: hit ? 1 : 0.2,
-      priority: standard.tailGoal.priority,
-      weight,
-    });
-    weightedSum += (hit ? 1 : 0.2) * weight;
-    weightTotal += weight;
-    if (standard.tailGoal.priority >= 3 && !hit) meets = false;
-  }
-
-  if (standard.colorGoal && standard.colorGoal.priority > 0) {
-    const color = resolveColor(dog.genotype);
-    const wanted = standard.colorGoal.text.toLowerCase().trim();
-    const fraction = colourMatch(wanted, color);
-    const hit = fraction >= GOAL_HIT;
-    const weight = PRIORITY_WEIGHT[standard.colorGoal.priority];
-    // Breeding value gives credit for CARRYING the genes the colour needs —
-    // a chocolate carrier is most of the way to a chocolate puppy. Without
-    // this the planner could never see a carrier's worth, and a colour that
-    // nobody shows yet could never be bred toward.
-    let colourScore = Math.max(0.25, fraction);
-    if (!hit && useBreedingValue) {
-      const needed = colourGenesFor(wanted);
-      if (needed.length > 0) {
-        const carried = needed.filter((g) => dog.genotype[g.locus]?.includes(g.allele)).length;
-        colourScore = Math.max(colourScore, 0.25 + 0.55 * (carried / needed.length));
-      }
-    }
-    breakdown.push({
-      key: 'color',
-      label: 'Colour',
-      actual: hit ? `${color.name}, ${color.eyeName} eyes` : `${color.name}, ${color.eyeName} eyes — not what you asked for`,
-      score: colourScore,
-      priority: standard.colorGoal.priority,
-      weight,
-    });
-    weightedSum += colourScore * weight;
-    weightTotal += weight;
-    // A colour marked "Very high" is the thing the project is about — a
-    // purebred's twist, or the whole point of a one-dog chase. A dog that
-    // does not have it has not met the standard, whatever else it is.
-    // Lower priorities stay advisory, exactly as before.
-    if (standard.colorGoal.priority >= 4 && !hit) meets = false;
-  }
-
-  // --- Named genes ---------------------------------------------------------
-  for (const gene of standard.geneGoals ?? []) {
-    if (gene.priority === 0) continue;
-    const have = copies(dog.genotype, gene.locus, gene.allele);
-    const shows = have >= gene.needed;
-    const weight = PRIORITY_WEIGHT[gene.priority];
-    // Carrying one copy of a recessive is real progress toward a puppy that
-    // shows it, so the breeding-value view gives most of the credit for it.
-    const score = shows ? 1 : useBreedingValue && have > 0 ? 0.7 : have > 0 ? 0.3 : 0.1;
-    breakdown.push({
-      key: `gene:${gene.locus}:${gene.allele}`,
-      label: gene.label.charAt(0).toUpperCase() + gene.label.slice(1),
-      actual: shows ? 'Yes' : have > 0 ? 'Carries it, does not show it' : 'No',
-      score,
-      priority: gene.priority,
-      weight,
-    });
-    weightedSum += score * weight;
-    weightTotal += weight;
-    if (gene.priority >= 3 && !shows) meets = false;
+    // Whether a goal is satisfied is asked separately from how it scores,
+    // because they are different questions: a dog that merely CARRIES the
+    // target coat scores well as a parent while plainly not having the coat.
+    if (goal.priority >= kind.blocksAt && !kind.satisfied(goal as never, context)) meets = false;
   }
 
   // --- Health --------------------------------------------------------------
@@ -609,7 +839,7 @@ export interface DifficultyReport {
 }
 
 function wants(standard: BreedStandard, trait: PolyTrait, direction: 'high' | 'low'): number {
-  const goal = standard.traitGoals[trait];
+  const goal = traitGoal(standard, trait);
   if (!goal || goal.priority === 0) return 0;
   const weight = PRIORITY_WEIGHT[goal.priority] / 7;
 
@@ -623,7 +853,7 @@ function wants(standard: BreedStandard, trait: PolyTrait, direction: 'high' | 'l
 }
 
 function wantsDerived(standard: BreedStandard, key: DerivedKey, direction: 'high' | 'low'): number {
-  const goal = standard.derivedGoals[key];
+  const goal = derivedGoal(standard, key);
   if (!goal || goal.priority === 0) return 0;
   const weight = PRIORITY_WEIGHT[goal.priority] / 7;
   if (goal.mode === 'higher') return direction === 'high' ? weight : 0;
@@ -643,7 +873,7 @@ export function assessDifficulty(standard: BreedStandard): DifficultyReport {
   const conflicts: GoalConflict[] = [];
   let score = 0;
 
-  const sizeGoal = standard.traitGoals.size;
+  const sizeGoal = traitGoal(standard, 'size');
   const targetWeight = sizeGoal
     ? ((sizeGoal.preferredLow ?? 25) + (sizeGoal.preferredHigh ?? 25)) / 2
     : 35;
@@ -703,7 +933,7 @@ export function assessDifficulty(standard: BreedStandard): DifficultyReport {
     });
   }
 
-  if (standard.coatGoal?.kinds.includes('hairless') && cold > 0.3) {
+  if (coatGoal(standard)?.kinds.includes('hairless') && cold > 0.3) {
     score += 30;
     conflicts.push({
       severity: 'conflict',
@@ -775,10 +1005,11 @@ export function assessDifficulty(standard: BreedStandard): DifficultyReport {
   }
 
   // --- sheer number of demands --------------------------------------------
-  const demanding = [
-    ...Object.values(standard.traitGoals),
-    ...Object.values(standard.derivedGoals),
-  ].filter((g) => g && g.priority >= 3).length;
+  // Every high-priority wish counts, not just the measurable ones. A required
+  // coat, colour or named gene is every bit as demanding as a size range, and
+  // while the goals lived in seven separate fields this only ever counted
+  // two of them.
+  const demanding = activeGoals(standard).filter((g) => g.priority >= 3).length;
 
   score += Math.max(0, demanding - 4) * 3.5;
   if (demanding >= 9) {
@@ -799,38 +1030,49 @@ export function assessDifficulty(standard: BreedStandard): DifficultyReport {
 // Preset standards
 // ---------------------------------------------------------------------------
 
-const g = (
+/** Shorthand for a wish about one measurable trait. */
+const t = (
+  trait: PolyTrait,
   priority: Priority,
   mode: GoalMode,
   preferredLow?: number,
   preferredHigh?: number,
   acceptableLow?: number,
   acceptableHigh?: number,
-): Goal => ({ mode, priority, preferredLow, preferredHigh, acceptableLow, acceptableHigh });
+): Goal => ({ kind: 'trait', trait, mode, priority, preferredLow, preferredHigh, acceptableLow, acceptableHigh });
+
+/** The same, for a wish about something worked out from the coat. */
+const d = (
+  derived: DerivedKey,
+  priority: Priority,
+  mode: GoalMode,
+  preferredLow?: number,
+  preferredHigh?: number,
+  acceptableLow?: number,
+  acceptableHigh?: number,
+): Goal => ({ kind: 'derived', derived, mode, priority, preferredLow, preferredHigh, acceptableLow, acceptableHigh });
 
 export const HEARTHDOG: BreedStandard = {
   name: 'Hearthdog',
   vision:
     'A calm, confident, healthy family companion that sheds very little, needs manageable grooming, and lives a long time.',
-  traitGoals: {
-    size: g(3, 'range', 30, 50, 22, 62),
-    stability: g(4, 'range', 78, 100, 62, 100),
-    sociability: g(3, 'range', 70, 92, 55, 100),
-    biddability: g(3, 'range', 70, 95, 55, 100),
-    energy: g(3, 'range', 30, 52, 18, 66),
-    handling: g(3, 'range', 74, 100, 58, 100),
-    vocality: g(2, 'range', 12, 40, 5, 55),
-    preyDrive: g(2, 'range', 15, 45, 5, 62),
-    alertness: g(1, 'range', 35, 62, 20, 78),
-    longevity: g(4, 'higher'),
-    structure: g(4, 'higher'),
-    fertility: g(2, 'higher'),
-    independence: g(1, 'range', 30, 58, 15, 72),
-  },
-  derivedGoals: {
-    shedding: g(4, 'range', 0, 25, 0, 42),
-    grooming: g(3, 'range', 20, 50, 8, 66),
-  },
+  goals: [
+    t('size', 3, 'range', 30, 50, 22, 62),
+    t('stability', 4, 'range', 78, 100, 62, 100),
+    t('sociability', 3, 'range', 70, 92, 55, 100),
+    t('biddability', 3, 'range', 70, 95, 55, 100),
+    t('energy', 3, 'range', 30, 52, 18, 66),
+    t('handling', 3, 'range', 74, 100, 58, 100),
+    t('vocality', 2, 'range', 12, 40, 5, 55),
+    t('preyDrive', 2, 'range', 15, 45, 5, 62),
+    t('alertness', 1, 'range', 35, 62, 20, 78),
+    t('longevity', 4, 'higher'),
+    t('structure', 4, 'higher'),
+    t('fertility', 2, 'higher'),
+    t('independence', 1, 'range', 30, 58, 15, 72),
+    d('shedding', 4, 'range', 0, 25, 0, 42),
+    d('grooming', 3, 'range', 20, 50, 8, 66),
+  ],
   healthPriority: 4,
 };
 
@@ -838,60 +1080,48 @@ export const MOUSIE: BreedStandard = {
   name: 'Mousie',
   vision:
     'A tiny, cold-hardy companion for an older owner: calm and easy indoors, but with enough drive and persistence to genuinely clear a barn of mice.',
-  traitGoals: {
-    size: g(4, 'range', 10, 18, 7, 23),
-    preyDrive: g(4, 'range', 78, 100, 62, 100),
-    persistence: g(4, 'range', 76, 100, 60, 100),
-    energy: g(3, 'range', 32, 55, 20, 68),
-    stability: g(3, 'range', 68, 100, 52, 100),
-    handling: g(3, 'range', 72, 100, 55, 100),
-    biddability: g(2, 'range', 60, 88, 45, 100),
-    sociability: g(2, 'range', 55, 85, 40, 100),
-    vocality: g(2, 'range', 20, 52, 8, 68),
-    longevity: g(3, 'higher'),
-    structure: g(3, 'higher'),
-    fertility: g(2, 'higher'),
-  },
-  derivedGoals: {
-    coldTolerance: g(4, 'range', 72, 100, 55, 100),
-    grooming: g(2, 'range', 15, 50, 5, 65),
-    shedding: g(1, 'range', 0, 55, 0, 75),
-  },
+  goals: [
+    t('size', 4, 'range', 10, 18, 7, 23),
+    t('preyDrive', 4, 'range', 78, 100, 62, 100),
+    t('persistence', 4, 'range', 76, 100, 60, 100),
+    t('energy', 3, 'range', 32, 55, 20, 68),
+    t('stability', 3, 'range', 68, 100, 52, 100),
+    t('handling', 3, 'range', 72, 100, 55, 100),
+    t('biddability', 2, 'range', 60, 88, 45, 100),
+    t('sociability', 2, 'range', 55, 85, 40, 100),
+    t('vocality', 2, 'range', 20, 52, 8, 68),
+    t('longevity', 3, 'higher'),
+    t('structure', 3, 'higher'),
+    t('fertility', 2, 'higher'),
+    d('coldTolerance', 4, 'range', 72, 100, 55, 100),
+    d('grooming', 2, 'range', 15, 50, 5, 65),
+    d('shedding', 1, 'range', 0, 55, 0, 75),
+  ],
   healthPriority: 3,
 };
 
-/**
- * Starting point for a brand new custom project: everything set to "Don't
- * care" except basic health, which is always worth something.
- */
-/** True when the standard asks for nothing at all — a free-play project. */
+/** True when the standard asks for nothing at all \u2014 a free-play project. */
 export function isScoreless(standard: BreedStandard): boolean {
-  const goals = [...Object.values(standard.traitGoals), ...Object.values(standard.derivedGoals)];
-  if (goals.some((g) => g && g.priority > 0)) return false;
-  if (standard.coatGoal && standard.coatGoal.priority > 0) return false;
-  if (standard.earGoal && standard.earGoal.priority > 0) return false;
-  if (standard.tailGoal && standard.tailGoal.priority > 0) return false;
-  if (standard.colorGoal && standard.colorGoal.priority > 0) return false;
-  return true;
+  return activeGoals(standard).length === 0;
 }
 
 /** The standard a free-play project runs on: no goals, nothing judged. */
 export const FREE_PLAY: BreedStandard = {
   name: 'Free play',
   vision: 'No standard, no goals. Put any dogs together and see what you get.',
-  traitGoals: {},
-  derivedGoals: {},
+  goals: [],
   healthPriority: 0,
 };
 
+/**
+ * Starting point for a brand new custom project: one example size goal, so
+ * the builder has something in it, and nothing else.
+ */
 export function blankStandard(name = 'My breed'): BreedStandard {
   return {
     name,
     vision: '',
-    traitGoals: {
-      size: g(3, 'range', 25, 45, 18, 55),
-    },
-    derivedGoals: {},
+    goals: [t('size', 3, 'range', 25, 45, 18, 55)],
     healthPriority: 3,
   };
 }
@@ -899,8 +1129,8 @@ export function blankStandard(name = 'My breed'): BreedStandard {
 /**
  * PUREBRED WITH A TWIST
  *
- * A standard built from a real breed's profile — its size, coat, ears and
- * the temperament it is known for — plus one thing the breed does not
+ * A standard built from a real breed's profile \u2014 its size, coat, ears and
+ * the temperament it is known for \u2014 plus one thing the breed does not
  * normally come in: a Dudley Newfoundland, a merle Poodle, a brindle Lab.
  * The founders come from the breed; the twist has to be hunted for.
  */
@@ -927,28 +1157,27 @@ export function purebredStandard(
   const earSet = breed.traits.earSet ?? 50;
   const ears: EarType[] = earSet >= 76 ? ['erect'] : earSet >= 58 ? ['semiErect', 'erect'] : earSet >= 40 ? ['button', 'semiErect'] : ['drop', 'button'];
 
-  const traitGoals: BreedStandard['traitGoals'] = {
-    size: g(4, 'range', Math.round(breed.weight * 0.85), Math.round(breed.weight * 1.15), Math.round(breed.weight * 0.7), Math.round(breed.weight * 1.3)),
-    structure: g(3, 'higher'),
-    longevity: g(2, 'higher'),
-  };
+  const goals: Goal[] = [
+    t('size', 4, 'range', Math.round(breed.weight * 0.85), Math.round(breed.weight * 1.15), Math.round(breed.weight * 0.7), Math.round(breed.weight * 1.3)),
+    t('structure', 3, 'higher'),
+    t('longevity', 2, 'higher'),
+  ];
   // The temperament the breed is known for: anything well away from average.
   for (const trait of ['biddability', 'sociability', 'energy', 'stability', 'preyDrive', 'independence', 'vocality', 'alertness'] as const) {
     const mean = breed.traits[trait] ?? 50;
-    if (mean >= 70) traitGoals[trait] = g(2, 'higher');
-    else if (mean <= 30) traitGoals[trait] = g(2, 'lower');
+    if (mean >= 70) goals.push(t(trait, 2, 'higher'));
+    else if (mean <= 30) goals.push(t(trait, 2, 'lower'));
   }
+  goals.push({ kind: 'coat', kinds, priority: 3 });
+  goals.push({ kind: 'ears', types: ears, priority: 2 });
+  if (twist) goals.push({ kind: 'colour', text: twist.colourText, priority: 4 });
 
   return {
     name: twist ? `${twist.label} ${breed.name}` : breed.name,
     vision: twist
       ? `A true-to-type ${breed.name} in a colour the breed does not come in: ${twist.label.toLowerCase()}. The look has to be hunted for and bred back into the breed without losing the breed.`
       : `A true-to-type ${breed.name}: the size, coat and character of the breed, kept sound.`,
-    traitGoals,
-    derivedGoals: {},
-    coatGoal: { kinds, priority: 3 },
-    earGoal: { types: ears, priority: 2 },
-    colorGoal: twist ? { text: twist.colourText, priority: 4 } : undefined,
+    goals,
     healthPriority: 3,
   };
 }
@@ -957,7 +1186,7 @@ export function purebredStandard(
  * DESIGNER CROSS
  *
  * Build a standard that says "take the shape of breed A and the coat of breed
- * B" — for example a Great Dane in a Standard Poodle's curly, low-shedding
+ * B" \u2014 for example a Great Dane in a Standard Poodle's curly, low-shedding
  * coat. The result is usually difficult and always interesting.
  */
 export function designerCrossStandard(
@@ -972,15 +1201,14 @@ export function designerCrossStandard(
   return {
     name,
     vision: `The size and build of a ${bodyBreed.name} carrying the coat of a ${coatBreed.name}.`,
-    traitGoals: {
-      size: g(4, 'range', low, high, Math.round(low * 0.78), Math.round(high * 1.22)),
-      structure: g(3, 'higher'),
-      longevity: g(3, 'higher'),
-      stability: g(2, 'range', 62, 100, 45, 100),
-      handling: g(2, 'range', 62, 100, 45, 100),
-    },
-    derivedGoals: {},
-    coatGoal: { kinds: coatKinds, priority: 4 },
+    goals: [
+      t('size', 4, 'range', low, high, Math.round(low * 0.78), Math.round(high * 1.22)),
+      t('structure', 3, 'higher'),
+      t('longevity', 3, 'higher'),
+      t('stability', 2, 'range', 62, 100, 45, 100),
+      t('handling', 2, 'range', 62, 100, 45, 100),
+      { kind: 'coat', kinds: coatKinds, priority: 4 },
+    ],
     healthPriority: 3,
   };
 }
@@ -989,8 +1217,8 @@ export function designerCrossStandard(
 // Helpers used by the interface
 // ---------------------------------------------------------------------------
 
-/** Convert a size goal from pounds into the internal log scale for prediction. */
-export function sizeGoalInternal(goal: Goal | undefined) {
+
+export function sizeGoalInternal(goal: Range | undefined) {
   if (!goal) return undefined;
   return {
     preferredLow: poundsToSize(goal.preferredLow ?? 1),

@@ -18,7 +18,18 @@ import { useGame } from '../GameContext';
 import { copyText, describeDog } from '../DogFacts';
 import { type Milestone, type Project, activeDogs } from '../../game/project';
 import { retrospective } from '../../game/story';
-import { scoreDog, type BreedStandard, PRIORITY_LABEL, DERIVED_LABEL } from '../../engine/standard';
+import {
+  type BreedStandard,
+  coatGoal,
+  colourGoal,
+  DERIVED_LABEL,
+  derivedGoals,
+  earGoal,
+  PRIORITY_LABEL,
+  scoreDog,
+  tailGoal,
+  traitGoal,
+} from '../../engine/standard';
 import { TRAITS, type PolyTrait } from '../../engine/traits';
 import { EAR_LABEL, TAIL_LABEL } from '../../engine/phenotype';
 
@@ -37,9 +48,9 @@ export function writtenStandard(project: Project): string[] {
   const s: BreedStandard = project.standard;
   const paras: string[] = [];
 
-  const size = s.traitGoals.size;
-  const build = s.traitGoals.substance;
-  const muzzle = s.traitGoals.muzzle;
+  const size = traitGoal(s, 'size');
+  const build = traitGoal(s, 'substance');
+  const muzzle = traitGoal(s, 'muzzle');
 
   const general: string[] = [];
   if (size) general.push(`The ${s.name} is a dog of ${size.preferredLow}–${size.preferredHigh} lb`);
@@ -49,7 +60,11 @@ export function writtenStandard(project: Project): string[] {
   paras.push(`GENERAL APPEARANCE. ${general.join('')}. ${s.vision || ''}`.trim());
 
   const coatBits: string[] = [];
-  if (s.coatGoal && s.coatGoal.kinds.length) {
+  const coat = coatGoal(s);
+  const colour = colourGoal(s);
+  const ears = earGoal(s);
+  const tail = tailGoal(s);
+  if (coat && coat.kinds.length) {
     const names: Record<string, string> = {
       smooth: 'smooth and close',
       short: 'short',
@@ -61,26 +76,26 @@ export function writtenStandard(project: Project): string[] {
       curly: 'tightly curled',
       hairless: 'absent, the skin bare and soft',
     };
-    coatBits.push(`The coat is ${s.coatGoal.kinds.map((k) => names[k] ?? k).join(' or ')}`);
+    coatBits.push(`The coat is ${coat.kinds.map((k) => names[k] ?? k).join(' or ')}`);
   }
-  for (const [key, goal] of Object.entries(s.derivedGoals)) {
-    if (!goal || goal.priority === 0) continue;
-    const label = DERIVED_LABEL[key as keyof typeof DERIVED_LABEL].toLowerCase();
+  for (const goal of derivedGoals(s)) {
+    if (goal.priority === 0) continue;
+    const label = DERIVED_LABEL[goal.derived].toLowerCase();
     coatBits.push(`${label.charAt(0).toUpperCase() + label.slice(1)} should be ${describeRange(goal, 'low', 'moderate', 'high')}`);
   }
-  if (s.colorGoal?.text) coatBits.push(`Colour: ${s.colorGoal.text} preferred; all colours acceptable`);
+  if (colour?.text) coatBits.push(`Colour: ${colour.text} preferred; all colours acceptable`);
   if (coatBits.length) paras.push(`COAT AND COLOUR. ${coatBits.join('. ')}.`);
 
-  if (s.earGoal && s.earGoal.types.length) {
-    paras.push(`HEAD. Ears ${s.earGoal.types.map((t) => EAR_LABEL[t].toLowerCase()).join(' or ')}.`);
+  if (ears && ears.types.length) {
+    paras.push(`HEAD. Ears ${ears.types.map((t) => EAR_LABEL[t].toLowerCase()).join(' or ')}.`);
   }
-  if (s.tailGoal && s.tailGoal.types.length) {
-    paras.push(`TAIL. ${s.tailGoal.types.map((t) => TAIL_LABEL[t]).join(' or ')}.`);
+  if (tail && tail.types.length) {
+    paras.push(`TAIL. ${tail.types.map((t) => TAIL_LABEL[t]).join(' or ')}.`);
   }
 
   const temper: string[] = [];
   for (const trait of ['stability', 'sociability', 'biddability', 'energy', 'preyDrive', 'persistence', 'independence', 'alertness', 'vocality', 'handling'] as PolyTrait[]) {
-    const goal = s.traitGoals[trait];
+    const goal = traitGoal(s, trait);
     if (!goal || goal.priority === 0) continue;
     temper.push(`${TRAITS[trait].label.toLowerCase()} ${describeRange(goal, 'low', 'moderate', 'high')}`);
   }
@@ -88,7 +103,7 @@ export function writtenStandard(project: Project): string[] {
 
   const health: string[] = [];
   for (const trait of ['structure', 'longevity', 'fertility'] as PolyTrait[]) {
-    const goal = s.traitGoals[trait];
+    const goal = traitGoal(s, trait);
     if (!goal || goal.priority === 0) continue;
     health.push(`${TRAITS[trait].label.toLowerCase()} is ${PRIORITY_LABEL[goal.priority].toLowerCase() === "don't care" ? 'unimportant' : 'a priority'}`);
   }

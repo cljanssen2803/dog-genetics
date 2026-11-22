@@ -36,7 +36,7 @@ import {
   effectiveFounders,
 } from '../engine/pedigree';
 import { type NameRegistry, createNameRegistry, pickName, registerName, validateName } from '../engine/names';
-import { type BreedStandard, FREE_PLAY, scoreDog } from '../engine/standard';
+import { type BreedStandard, FREE_PLAY, scoreDog, traitGoal } from '../engine/standard';
 import { ALL_TRAITS, type PolyTrait, sizeToPounds } from '../engine/traits';
 import { BREEDS } from '../engine/breeds';
 import { orderPair } from '../engine/loci';
@@ -406,7 +406,7 @@ function pickFoundationBreeds(rng: Rng, standard: BreedStandard, count: number):
   // Size first: a breed that is wildly the wrong size can still score
   // respectably on temperament, and a 90 lb Bouvier in a 12 lb project is a
   // joke rather than a challenge.
-  const size = standard.traitGoals.size;
+  const size = traitGoal(standard, 'size');
   const low = size?.preferredLow ?? 0;
   const high = size?.preferredHigh ?? 1000;
   const plausible = BREEDS.filter((b) => b.weight >= low * 0.45 && b.weight <= high * 2.2);

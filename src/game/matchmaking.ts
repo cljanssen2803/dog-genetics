@@ -14,7 +14,7 @@
 import { Rng, hashString } from '../engine/rng';
 import { type Dog, ageMonths, breedingEligibility } from '../engine/dog';
 import { attemptMating, diseaseRisks, predictCoatOutcomes, type DiseaseRisk } from '../engine/breeding';
-import { DERIVED_LABEL, type DerivedKey, type DogScore, scoreDog } from '../engine/standard';
+import { DERIVED_LABEL, derivedGoals, type DerivedKey, type DogScore, scoreDog, traitGoal } from '../engine/standard';
 import { resolveCoat } from '../engine/phenotype';
 import { ALL_TRAITS, TRAITS, sizeToPounds } from '../engine/traits';
 import { describeCoi, sharedAncestors } from '../engine/pedigree';
@@ -171,7 +171,7 @@ export function previewPairing(project: Project, sire: Dog, dam: Dog): PairingPr
   const shifts: TraitShift[] = [];
 
   for (const trait of ALL_TRAITS) {
-    const goal = project.standard.traitGoals[trait];
+    const goal = traitGoal(project.standard, trait);
     if (!goal || goal.priority === 0) continue;
     if (simulated.length === 0 || population.length === 0) continue;
 
@@ -211,7 +211,8 @@ export function previewPairing(project: Project, sire: Dog, dam: Dog): PairingPr
   // resistance — come from the coat genes rather than a polygenic trait, so
   // they need their own pass. Without this a project whose biggest need is a
   // warmer coat would never see it mentioned on a pairing.
-  for (const [key, goal] of Object.entries(project.standard.derivedGoals)) {
+  for (const goal of derivedGoals(project.standard)) {
+    const key = goal.derived as string;
     if (!goal || goal.priority === 0) continue;
     if (simulated.length === 0 || population.length === 0) continue;
     const derived = key as DerivedKey;

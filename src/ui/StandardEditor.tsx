@@ -14,12 +14,21 @@
 import { type ReactNode, useState } from 'react';
 import { Card, Chip, Section, Segmented } from './components';
 import {
+  assessDifficulty,
   type BreedStandard,
+  coatGoal,
+  colourGoal,
+  derivedGoals,
   type DerivedKey,
-  type Goal,
+  earGoal,
   type Priority,
   PRIORITY_LABEL,
-  assessDifficulty,
+  type Range,
+  removeGoal,
+  setGoal,
+  tailGoal,
+  traitGoal,
+  traitGoals,
 } from '../engine/standard';
 import { BEHAVIOR_TRAITS, HEALTH_TRAITS, type PolyTrait, TRAITS } from '../engine/traits';
 import { type CoatKind, type EarType, type TailType, TAIL_LABEL } from '../engine/phenotype';
@@ -44,7 +53,7 @@ export interface EditorState {
 }
 
 /** Turn an existing goal into the nearest coarse control position. */
-function wantFromGoal(goal: Goal | undefined): Want {
+function wantFromGoal(goal: (Range & { priority: Priority }) | undefined): Want {
   if (!goal || goal.priority === 0) return 'dontCare';
   if (goal.mode === 'higher') return 'high';
   if (goal.mode === 'lower') return 'low';
@@ -54,28 +63,28 @@ function wantFromGoal(goal: Goal | undefined): Want {
   return 'middle';
 }
 
-function goalFromWant(want: Want, priority: Priority): Goal | undefined {
+function bandFromWant(want: Want, priority: Priority): Range | undefined {
   if (want === 'dontCare' || priority === 0) return undefined;
   if (want === 'low')
-    return { mode: 'range', priority, preferredLow: 0, preferredHigh: 32, acceptableLow: 0, acceptableHigh: 48 };
+    return { mode: 'range', preferredLow: 0, preferredHigh: 32, acceptableLow: 0, acceptableHigh: 48 };
   if (want === 'high')
-    return { mode: 'range', priority, preferredLow: 70, preferredHigh: 100, acceptableLow: 54, acceptableHigh: 100 };
-  return { mode: 'range', priority, preferredLow: 40, preferredHigh: 64, acceptableLow: 28, acceptableHigh: 76 };
+    return { mode: 'range', preferredLow: 70, preferredHigh: 100, acceptableLow: 54, acceptableHigh: 100 };
+  return { mode: 'range', preferredLow: 40, preferredHigh: 64, acceptableLow: 28, acceptableHigh: 76 };
 }
 
 export function editorStateFrom(standard: BreedStandard): EditorState {
-  const size = standard.traitGoals.size;
+  const size = traitGoal(standard, 'size');
   const wants: EditorState['wants'] = {};
 
-  for (const [key, goal] of Object.entries(standard.traitGoals)) {
-    if (key === 'size' || !goal) continue;
-    wants[key] = { want: wantFromGoal(goal), priority: goal.priority };
+  for (const goal of traitGoals(standard)) {
+    if (goal.trait === 'size') continue;
+    wants[goal.trait] = { want: wantFromGoal(goal), priority: goal.priority };
   }
-  for (const [key, goal] of Object.entries(standard.derivedGoals)) {
-    if (!goal) continue;
-    wants[key] = { want: wantFromGoal(goal), priority: goal.priority };
+  for (const goal of derivedGoals(standard)) {
+    wants[goal.derived] = { want: wantFromGoal(goal), priority: goal.priority };
   }
 
+  const coat = coatGoal(standard);
   return {
     base: standard,
     name: standard.name,
@@ -84,11 +93,11 @@ export function editorStateFrom(standard: BreedStandard): EditorState {
     sizePriority: size?.priority ?? 3,
     wants,
     touched: new Set<string>(),
-    coatKinds: standard.coatGoal?.kinds ?? [],
-    coatPriority: standard.coatGoal?.priority ?? 0,
-    earTypes: standard.earGoal?.types ?? [],
-    tailTypes: standard.tailGoal?.types ?? [],
-    colorText: standard.colorGoal?.text ?? '',
+    coatKinds: coat?.kinds ?? [],
+    coatPriority: coat?.priority ?? 0,
+    earTypes: earGoal(standard)?.types ?? [],
+    tailTypes: tailGoal(standard)?.types ?? [],
+    colorText: colourGoal(standard)?.text ?? '',
     healthPriority: standard.healthPriority,
   };
 }
@@ -104,44 +113,45 @@ export function standardFrom(state: EditorState): BreedStandard {
 
   const low = Math.min(state.sizeLow, state.sizeHigh);
   const high = Math.max(state.sizeLow, state.sizeHigh);
-  next.traitGoals.size = {
+  setGoal(next, {
+    kind: 'trait',
+    trait: 'size',
     mode: 'range',
     priority: state.sizePriority,
     preferredLow: low,
     preferredHigh: high,
     acceptableLow: Math.round(low * 0.75),
     acceptableHigh: Math.round(high * 1.3),
-  };
+  });
 
   for (const key of state.touched) {
     if (key === 'size') continue;
     const entry = state.wants[key];
-    const goal = entry ? goalFromWant(entry.want, entry.priority) : undefined;
+    const band = entry ? bandFromWant(entry.want, entry.priority) : undefined;
     const isTrait = (TRAITS as Record<string, unknown>)[key] !== undefined;
 
-    if (isTrait) {
-      if (goal) next.traitGoals[key as PolyTrait] = goal;
-      else delete next.traitGoals[key as PolyTrait];
-    } else if (goal) {
-      next.derivedGoals[key as DerivedKey] = goal;
+    if (!band || !entry) {
+      removeGoal(next, key);
+    } else if (isTrait) {
+      setGoal(next, { kind: 'trait', trait: key as PolyTrait, priority: entry.priority, ...band });
     } else {
-      delete next.derivedGoals[key as DerivedKey];
+      setGoal(next, { kind: 'derived', derived: key as DerivedKey, priority: entry.priority, ...band });
     }
   }
 
   if (state.coatKinds.length > 0 && state.coatPriority > 0) {
-    next.coatGoal = { kinds: state.coatKinds, priority: state.coatPriority };
+    setGoal(next, { kind: 'coat', kinds: state.coatKinds, priority: state.coatPriority });
   } else {
-    delete next.coatGoal;
+    removeGoal(next, 'coatKind');
   }
 
-  if (state.earTypes.length > 0) next.earGoal = { types: state.earTypes, priority: 2 };
-  else delete next.earGoal;
-  if (state.tailTypes.length > 0) next.tailGoal = { types: state.tailTypes, priority: 2 };
-  else delete next.tailGoal;
+  if (state.earTypes.length > 0) setGoal(next, { kind: 'ears', types: state.earTypes, priority: 2 });
+  else removeGoal(next, 'ears');
+  if (state.tailTypes.length > 0) setGoal(next, { kind: 'tail', types: state.tailTypes, priority: 2 });
+  else removeGoal(next, 'tail');
 
-  if (state.colorText.trim()) next.colorGoal = { text: state.colorText.trim(), priority: 1 };
-  else delete next.colorGoal;
+  if (state.colorText.trim()) setGoal(next, { kind: 'colour', text: state.colorText.trim(), priority: 1 });
+  else removeGoal(next, 'color');
 
   return next;
 }

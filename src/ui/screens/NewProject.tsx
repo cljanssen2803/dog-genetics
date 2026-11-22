@@ -17,12 +17,13 @@ import { useMemo, useState } from 'react';
 import { Button, Card, Chip, Section } from '../components';
 import { DifficultyBar, DifficultyPanel, StandardFields, useStandardEditor } from '../StandardEditor';
 import {
-  type BreedStandard,
-  HEARTHDOG,
-  MOUSIE,
+  activeGoals,
   assessDifficulty,
   blankStandard,
+  type BreedStandard,
   designerCrossStandard,
+  HEARTHDOG,
+  MOUSIE,
   purebredStandard,
 } from '../../engine/standard';
 import { BREEDS, BREED_GROUPS, breedFamily } from '../../engine/breeds';
@@ -245,15 +246,7 @@ function CustomBuilder({
    * which every founder already meets. The first screen said "average puppy
    * 100" at generation one, and there was nothing left to play.
    */
-  const realGoals = useMemo(() => {
-    const goals = [...Object.values(standard.traitGoals), ...Object.values(standard.derivedGoals)].filter(
-      (g) => g && g.priority > 0,
-    ).length;
-    const extras = [standard.coatGoal, standard.earGoal, standard.tailGoal, standard.colorGoal].filter(
-      (g) => g && g.priority > 0,
-    ).length;
-    return goals + extras;
-  }, [standard]);
+  const realGoals = useMemo(() => activeGoals(standard).length, [standard]);
   const tooEasy = realGoals < 2;
 
   return (

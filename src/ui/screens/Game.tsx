@@ -23,8 +23,14 @@ import { geneticTraits } from '../../engine/phenotype';
 /** Every notable gene a dog holds, shown or hidden. Used by the kennel search. */
 const carriedAndShown = (dog: Dog) => geneticTraits(dog.genotype);
 import { sizeToPounds } from '../../engine/traits';
-import { assessDifficulty, scoreDog, PRIORITY_LABEL, DERIVED_LABEL } from '../../engine/standard';
-import { TRAITS, type PolyTrait } from '../../engine/traits';
+import {
+  activeGoals,
+  assessDifficulty,
+  describeGoal,
+  goalId,
+  PRIORITY_LABEL,
+  scoreDog,
+} from '../../engine/standard';
 import {
   type MonthReport,
   activeDogs,
@@ -626,8 +632,7 @@ function MoreSheet({
   const standing = reputationTier(project.reputation ?? 0);
   const difficulty = useMemo(() => assessDifficulty(project.standard), [project.standard]);
   const titled = activeDogs(project).filter((d) => d.titles && d.titles.length > 0);
-  const traitGoals = Object.entries(project.standard.traitGoals).filter(([, g]) => g && g.priority > 0);
-  const derivedGoals = Object.entries(project.standard.derivedGoals).filter(([, g]) => g && g.priority > 0);
+  const goals = activeGoals(project.standard);
 
   return (
     <Sheet open onClose={onClose} title="More" subtitle={project.name}>
@@ -677,34 +682,16 @@ function MoreSheet({
           }
         >
           <Card>
-            {traitGoals.map(([key, goal]) => {
-              const trait = key as PolyTrait;
-              const def = TRAITS[trait];
-              const target =
-                goal!.mode === 'higher'
-                  ? 'as high as possible'
-                  : goal!.mode === 'lower'
-                    ? 'as low as possible'
-                    : def.logScale
-                      ? `${goal!.preferredLow}–${goal!.preferredHigh} lb`
-                      : `${goal!.preferredLow}–${goal!.preferredHigh}`;
-              return <StatRow key={key} label={def.label} value={`${target} · ${PRIORITY_LABEL[goal!.priority]}`} />;
+            {goals.map((goal) => {
+              const { label, target } = describeGoal(goal);
+              return (
+                <StatRow
+                  key={goalId(goal)}
+                  label={label}
+                  value={`${target} · ${PRIORITY_LABEL[goal.priority]}`}
+                />
+              );
             })}
-            {derivedGoals.map(([key, goal]) => (
-              <StatRow
-                key={key}
-                label={DERIVED_LABEL[key as keyof typeof DERIVED_LABEL]}
-                value={`${
-                  goal!.mode === 'higher' ? 'as high as possible' : goal!.mode === 'lower' ? 'as low as possible' : `${goal!.preferredLow}–${goal!.preferredHigh}`
-                } · ${PRIORITY_LABEL[goal!.priority]}`}
-              />
-            ))}
-            {project.standard.coatGoal && (
-              <StatRow label="Coat type" value={`${project.standard.coatGoal.kinds.join(', ')} · ${PRIORITY_LABEL[project.standard.coatGoal.priority]}`} />
-            )}
-            {project.standard.colorGoal && project.standard.colorGoal.priority > 0 && (
-              <StatRow label="Colour" value={`${project.standard.colorGoal.text} · ${PRIORITY_LABEL[project.standard.colorGoal.priority]}`} />
-            )}
           </Card>
           <div className="mt-3">
             <DifficultyPanel difficulty={difficulty} />

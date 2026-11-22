@@ -15,7 +15,7 @@
  */
 
 import { type Dog, ageMonths, breedingEligibility } from '../engine/dog';
-import { colourGenesFor, scoreDog } from '../engine/standard';
+import { colourGenesFor, colourGoal, geneGoals, scoreDog } from '../engine/standard';
 import { geneticHealthFlags } from '../engine/phenotype';
 import {
   type Litter,
@@ -284,9 +284,9 @@ export function triageLitter(project: Project, litter: Litter): PuppyAdvice[] {
 export function missingColourGenes(project: Project): { locus: string; allele: string; label: string }[] {
   const wanted: { locus: string; allele: string; label: string }[] = [];
 
-  const colour = project.standard.colorGoal;
+  const colour = colourGoal(project.standard);
   if (colour && colour.priority >= 3) wanted.push(...colourGenesFor(colour.text.toLowerCase()));
-  for (const gene of project.standard.geneGoals ?? []) {
+  for (const gene of geneGoals(project.standard)) {
     if (gene.priority >= 3) wanted.push({ locus: gene.locus, allele: gene.allele, label: gene.label });
   }
 
