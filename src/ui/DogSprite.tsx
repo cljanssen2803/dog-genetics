@@ -39,6 +39,23 @@ import {
 
 const BASE = `${import.meta.env.BASE_URL}sprites/`;
 
+/**
+ * Bodies, ears and tails ship as WebP; the marking masks are still PNG.
+ *
+ * The filenames are written as .png all through this file because that is
+ * what they were when the code was written, and rewriting every one of them
+ * would be a large diff for no gain. This swaps the extension in the one
+ * place every sprite URL is built.
+ *
+ * WebP because the new artwork is pencil shading, which PNG stores very
+ * badly: the set is 15.5 MB as PNG and 4.4 MB as WebP, with the alpha
+ * channel - the cut-out everything depends on - preserved bit for bit.
+ */
+function spriteUrl(src: string): string {
+  const packed = /^(body|ear|tail)-/.test(src) ? src.replace(/\.png$/, '.webp') : src;
+  return `${BASE}${packed}`;
+}
+
 const BODY_SRC: Record<CoatKind, string> = {
   smooth: 'body-smooth.png',
   short: 'body-smooth.png',
@@ -152,35 +169,56 @@ const BUILD_SILHOUETTES: BuildSilhouette[] = ['sighthound', 'tallHound', 'bull',
  * smooth body's shared points are: the tail root 2.4% behind and 2.7% below
  * the rump corner, the ear 6% below the skull top.
  */
-const RIG: Partial<Record<Silhouette, { ear: [number, number]; tail: [number, number] }>> = {
-  sighthound: { ear: [76.5, 18.5], tail: [28.6, 48.9] },
-  bull: { ear: [75.6, 25.2], tail: [28.9, 46.9] },
-  heavy: { ear: [76.5, 21], tail: [30.3, 48.9] },
-  spitz: { ear: [75, 19], tail: [30.0, 46.0] },
-  lowSmooth: { ear: [78, 27], tail: [25.5, 60.7] },
-  lowHeavy: { ear: [77, 26], tail: [21.9, 57.2] },
-  flatLong: { ear: [78.5, 20.5], tail: [25.9, 49.5] },
-  terrier: { ear: [74.3, 16.9], tail: [28.5, 45.4] },
-  egg: { ear: [75, 18.5], tail: [27.8, 48.4] },
-  jowl: { ear: [79.0, 16.9], tail: [27.0, 44.3] },
-  lowWire: { ear: [74.5, 21], tail: [26.2, 56.3] },
-  greyhound: { ear: [76.7, 16.9], tail: [28.1, 48.4] },
-  tallHound: { ear: [79.5, 12.5], tail: [27.3, 44.7] },
-  wrinkle: { ear: [76, 24], tail: [27.5, 49.8] },
-  roughHound: { ear: [72.4, 16.9], tail: [33.1, 46.0] },
-  silkyHound: { ear: [73.3, 16.9], tail: [29.2, 45.4] },
-  retriever: { ear: [78.9, 17.8], tail: [20.9, 49.3] },
-  pointer: { ear: [78.5, 13], tail: [26.8, 44.5] },
-  corded: { ear: [77, 16], tail: [28.1, 46.7] },
-  shepherd: { ear: [75.1, 14.7], tail: [28.5, 45.1] },
-  softWavy: { ear: [77.8, 24], tail: [26.2, 55] },
-  bully: { ear: [75.4, 16.9], tail: [26.7, 44.3] },
-  spaniel: { ear: [75.7, 16.9], tail: [25.1, 46.9] },
-  plush: { ear: [76.2, 16.9], tail: [25.9, 43.2] },
-  mountain: { ear: [74.2, 16.9], tail: [28.8, 43.4] },
-  basset: { ear: [74.4, 31.4], tail: [24.2, 61.8] },
-  curly: { ear: [74.3, 16.9], tail: [29.3, 47.3] },
-  hound: { ear: [74.9, 15.9], tail: [26.2, 44.5] },
+/**
+ * MEASURED FROM THE ARTWORK, not by hand. `scripts/measure-rig.mjs` reads
+ * both landmarks off each body's alpha channel and prints this table.
+ *
+ * The rump is the awkward one. It is not the leftmost column of the dog: on
+ * most of these drawings the hind foot reaches further back than the rump
+ * does, so that column is a leg and its topmost pixel is halfway down it.
+ * The script finds the back line across the middle of the dog, then walks
+ * backwards along the top and stops at the last column still near that
+ * height - the corner where the back turns down into the tail.
+ *
+ * Every body is listed now, so the type is no longer Partial.
+ */
+const RIG: Record<Silhouette, { ear: [number, number]; tail: [number, number] }> = {
+  sighthound: { ear: [79.8, 6.2], tail: [11.6, 42.5] },
+  tallHound: { ear: [75.6, 6.2], tail: [13.3, 44] },
+  bull: { ear: [78, 12.3], tail: [6, 39.7] },
+  heavy: { ear: [79.8, 6.2], tail: [10.4, 41.4] },
+  jowl: { ear: [79.8, 6.2], tail: [10.4, 41.4] },
+  egg: { ear: [78.5, 9.9], tail: [7.3, 43.2] },
+  terrier: { ear: [76.8, 6.2], tail: [11.1, 44] },
+  spitz: { ear: [76.4, 6.2], tail: [9.8, 40.8] },
+  lowSmooth: { ear: [77.6, 30.9], tail: [4.6, 65.9] },
+  lowHeavy: { ear: [78.9, 25.2], tail: [3, 57.2] },
+  lowWire: { ear: [76.8, 35.1], tail: [7.1, 63.5] },
+  flatLong: { ear: [77.9, 36.2], tail: [8, 57.6] },
+  wrinkle: { ear: [76.8, 6.2], tail: [6.4, 39.5] },
+  roughHound: { ear: [76.2, 6.9], tail: [9.8, 38.1] },
+  silkyHound: { ear: [77.2, 6.9], tail: [9.3, 38.2] },
+  retriever: { ear: [79.3, 6.2], tail: [8.9, 42.7] },
+  pointer: { ear: [78.2, 6.2], tail: [12.7, 44] },
+  shepherd: { ear: [75, 6.2], tail: [11, 43.6] },
+  softWavy: { ear: [77.8, 6.9], tail: [10.2, 41.4] },
+  hound: { ear: [79.3, 6.2], tail: [8.9, 42.7] },
+  bully: { ear: [78.7, 9.9], tail: [11, 43.4] },
+  spaniel: { ear: [78.3, 6.2], tail: [10.9, 46.7] },
+  plush: { ear: [75.1, 6.2], tail: [7.5, 35.3] },
+  mountain: { ear: [77.9, 6.9], tail: [10, 38.2] },
+  basset: { ear: [79, 22.4], tail: [7.4, 57.2] },
+  greyhound: { ear: [81.6, 6.2], tail: [10.2, 40.3] },
+  smooth: { ear: [80.5, 10.8], tail: [9.8, 42.8] },
+  short: { ear: [80.5, 10.8], tail: [9.8, 42.8] },
+  silky: { ear: [80.7, 11], tail: [9.3, 43] },
+  long: { ear: [81.5, 14.8], tail: [12.7, 46] },
+  doubleThick: { ear: [80.1, 9.9], tail: [7.7, 38.8] },
+  wire: { ear: [81.4, 11.3], tail: [9.3, 42.3] },
+  wavyFurnished: { ear: [80.9, 11.3], tail: [10, 42.5] },
+  curly: { ear: [80.4, 9.9], tail: [8.6, 40.8] },
+  corded: { ear: [81.6, 11.5], tail: [9.8, 43] },
+  hairless: { ear: [79.4, 9.9], tail: [10.7, 44] },
 };
 
 const TAIL_SRC: Record<TailType, string> = {
@@ -296,55 +334,48 @@ interface Fit {
  * tall as the whole dog.
  */
 /** The Chow's rounded bear ear: its base is bottom-left of the artwork. */
-const ROUND_EAR_FIT: Fit = { anchor: [72, 41], target: [74.5, 19], scale: 0.42 };
+const ROUND_EAR_FIT: Fit = { anchor: [48.7, 99.8], target: [74.5, 19], scale: 0.11 };
 /** The long hound ear: hangs from its top edge, past the jaw. */
-const HOUND_EAR_FIT: Fit = { anchor: [61.2, 6.3], target: [75.5, 17], scale: 0.31 };
+const HOUND_EAR_FIT: Fit = { anchor: [56.1, 0], target: [74.5, 19], scale: 0.26 };
 /** The feathered spaniel ear, for the silky-coated drop-eared breeds. */
-const SPANIEL_EAR_FIT: Fit = { anchor: [80, 18], target: [75.5, 17], scale: 0.45 };
+const SPANIEL_EAR_FIT: Fit = { anchor: [53, 0], target: [74.5, 19], scale: 0.23 };
 /** The big rounded bat ear: French Bulldog, Corgi, Chihuahua. Base bottom-left. */
-const BAT_EAR_FIT: Fit = { anchor: [45, 83], target: [74.5, 19], scale: 0.3 };
+const BAT_EAR_FIT: Fit = { anchor: [48.7, 99.8], target: [74.5, 19], scale: 0.21 };
 /** The small rose ear folded back: sighthounds and Bulldogs. */
-const ROSE_EAR_FIT: Fit = { anchor: [75, 37], target: [75, 17], scale: 0.6 };
+const ROSE_EAR_FIT: Fit = { anchor: [43.4, 99.8], target: [74.5, 19], scale: 0.08 };
 /** The short neat drop ear of a retriever. Hangs from its top edge. */
 /** The short neat drop ear of a retriever. Hangs from its top edge. */
-const SHORT_DROP_FIT: Fit = { anchor: [76, 31], target: [75.5, 16.5], scale: 0.55 };
+const SHORT_DROP_FIT: Fit = { anchor: [55, 0], target: [74.5, 19], scale: 0.13 };
 
 const EAR_FIT: Record<EarType, Fit> = {
-  erect: { anchor: [55.1, 91.7], target: [74.5, 19], scale: 0.206 },
-  semiErect: { anchor: [57.6, 72.7], target: [74.5, 19], scale: 0.25 },
-  button: { anchor: [50.1, 28], target: [75, 16], scale: 0.19 },
-  drop: { anchor: [73.8, 30.6], target: [75.5, 16], scale: 0.52 },
+  erect: { anchor: [49.4, 99.8], target: [74.5, 19], scale: 0.2 },
+  semiErect: { anchor: [42.9, 99.8], target: [74.5, 19], scale: 0.17 },
+  button: { anchor: [38, 99.8], target: [74.5, 19], scale: 0.1 },
+  drop: { anchor: [55, 0], target: [74.5, 19], scale: 0.17 },
 };
 
 const TAIL_FIT: Record<TailType, Fit> = {
-  // The root is pushed a couple of percent INTO the rump and the tail drawn a
-  // touch larger. It sits behind the body, so the overlap is hidden, and the
-  // join can never open into a gap on a body whose rump sits differently.
-  full: { anchor: [25, 47], target: [27.5, 47.5], scale: 1.08 },
-  bobtail: { anchor: [26, 43], target: [27.5, 45.5], scale: 1.1 },
-  // The screw was drawn floating mid-canvas; its top is the root.
-  screw: { anchor: [50, 36], target: [28, 45.5], scale: 0.42 },
-  // The whip was drawn trailing straight back; swung down so it hangs
-  // between the hocks like a real sighthound's.
-  whip: { anchor: [52, 46.5], target: [27.5, 47.5], scale: 0.75, rotate: -30 },
-  // The plume was drawn flying straight up; tipped back to a flag.
-  plume: { anchor: [51, 74], target: [27.5, 47.5], scale: 0.7, rotate: -20 },
-  sickle: { anchor: [51, 76], target: [28, 48], scale: 0.65 },
-  curled: { anchor: [59.5, 63], target: [28, 48], scale: 0.75 },
+  full: { anchor: [99.7, 87.9], target: [27.5, 47.5], scale: 0.301 },
+  bobtail: { anchor: [97.8, 50.6], target: [27.5, 47.5], scale: 0.063 },
+  screw: { anchor: [94.9, 50.1], target: [27.5, 47.5], scale: 0.078 },
+  whip: { anchor: [99.7, 83.5], target: [27.5, 47.5], scale: 0.331 },
+  plume: { anchor: [99.7, 50.1], target: [27.5, 47.5], scale: 0.291 },
+  sickle: { anchor: [81.8, 82.1], target: [27.5, 47.5], scale: 0.329 },
+  curled: { anchor: [87, 56.4], target: [27.5, 47.5], scale: 0.202 },
 };
 
 /** Extra tail pieces chosen by coat rather than by carriage. */
-const OTTER_TAIL_FIT: Fit = { anchor: [72, 54], target: [27.5, 47.5], scale: 0.5, rotate: 12 };
+const OTTER_TAIL_FIT: Fit = { anchor: [99.7, 80.5], target: [27.5, 47.5], scale: 0.231 };
 /** The fox brush, hanging: Spitz and shepherd types with a low tail. Root at its top. */
-const BRUSH_TAIL_FIT: Fit = { anchor: [61.9, 14.7], target: [27.5, 46.5], scale: 0.52 };
+const BRUSH_TAIL_FIT: Fit = { anchor: [83, 16.9], target: [27.5, 47.5], scale: 0.377 };
 /** A bushy sabre for plush-coated dogs (Golden, Newfoundland). Root at its right end. */
-const BUSHY_TAIL_FIT: Fit = { anchor: [84, 49], target: [27.5, 47.5], scale: 0.42, rotate: 14 };
+const BUSHY_TAIL_FIT: Fit = { anchor: [99.7, 72.8], target: [27.5, 47.5], scale: 0.251 };
 /** The fluffy curl over the back of a coated Spitz. Root at its bottom. */
-const CURLFLUFF_TAIL_FIT: Fit = { anchor: [47.8, 82], target: [28, 46], scale: 0.47 };
+const CURLFLUFF_TAIL_FIT: Fit = { anchor: [87.2, 68.9], target: [27.5, 47.5], scale: 0.255 };
 /** A tuft of a bobtail on a coated dog. Root at its base. */
-const BOBFLUFF_TAIL_FIT: Fit = { anchor: [80, 58], target: [27.5, 45.5], scale: 0.5 };
-const FLAG_TAIL_FIT: Fit = { anchor: [81, 42], target: [27.5, 46.5], scale: 0.5, rotate: -12 };
-const SABRE_TAIL_FIT: Fit = { anchor: [62, 42], target: [27.5, 47.5], scale: 0.55 };
+const BOBFLUFF_TAIL_FIT: Fit = { anchor: [84.4, 47.1], target: [27.5, 47.5], scale: 0.13 };
+const FLAG_TAIL_FIT: Fit = { anchor: [87.4, 61.2], target: [27.5, 47.5], scale: 0.359 };
+const SABRE_TAIL_FIT: Fit = { anchor: [99.7, 90.2], target: [27.5, 47.5], scale: 0.291 };
 
 /** A fit moved to a different body's attachment point. */
 function retarget(fit: Fit, target: [number, number] | undefined, base: [number, number]): Fit {
@@ -628,7 +659,7 @@ function stencilFit(bodySrc: string): string | undefined {
  * so it cannot spill outside whichever body the dog actually has.
  */
 function Stencil({ src, colour, opacity, transform }: { src: string; colour: string; opacity: number; transform?: string }) {
-  const url = `url("${BASE}${src}")`;
+  const url = `url("${spriteUrl(src)}")`;
   return (
     <div
       style={{
@@ -667,7 +698,7 @@ function Layer({
   children?: React.ReactNode;
   onLoad?: () => void;
 }) {
-  const url = `url("${BASE}${src}")`;
+  const url = `url("${spriteUrl(src)}")`;
   const placement = fit ? fitStyle(fit) : {};
   const mask: React.CSSProperties = {
     position: 'absolute',
@@ -689,7 +720,7 @@ function Layer({
     <div style={mask}>
       {children}
       <img
-        src={`${BASE}${src}`}
+        src={spriteUrl(src)}
         alt=""
         draggable={false}
         onLoad={onLoad}
