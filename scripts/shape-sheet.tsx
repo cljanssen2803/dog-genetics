@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type DogShapeParams, buildDogShape } from '../src/ui/sprite2/dogShape';
+import { FUR_STRENGTH, FUR_TILE, type DogShapeParams, buildDogShape } from '../src/ui/sprite2/dogShape';
 import type { CoatKind } from '../src/engine/phenotype';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -41,11 +41,30 @@ const BREEDS: { name: string; p: Partial<DogShapeParams>; colour: string }[] = [
   { name: 'Pug', colour: '#cdae7c', p: { substance: 84, muzzle: 2, earSet: 26, tailSet: 96, structure: 34, weightLbs: 16, coat: 'smooth' } },
 ];
 
+let uid = 0;
+
 function Dog({ params, colour, size }: { params: DogShapeParams; colour: string; size: number }) {
   const s = buildDogShape(params);
   const ink = '#2c2d5a';
+  const id = `fur${uid++}`;
+  const tile = FUR_TILE[params.coat];
+  const strength = FUR_STRENGTH[params.coat];
+  const all = `${s.body} ${s.legsNear.join(' ')} ${s.legsFar.join(' ')} ${s.tail} ${s.earNear}`;
+
   return (
     <svg viewBox={s.viewBox} width={size} height={size * 0.72}>
+      <defs>
+        {/* The grain is a neutral grey tile laid over the flat colour in
+            multiply, clipped to the dog. The colour still comes from the
+            genes; this only says what the surface is made of. */}
+        <pattern id={`${id}p`} patternUnits="userSpaceOnUse" width={0.34} height={0.34}>
+          <image href={`/sprites2/fur/${tile}.png`} width={0.34} height={0.34} preserveAspectRatio="none" />
+        </pattern>
+        <clipPath id={`${id}c`}>
+          <path d={all} />
+        </clipPath>
+      </defs>
+
       <g stroke={ink} strokeWidth={0.015} strokeLinejoin="round" strokeLinecap="round">
         <g fill={colour} opacity={0.6}>
           {s.legsFar.map((d, i) => <path key={i} d={d} />)}
@@ -55,7 +74,15 @@ function Dog({ params, colour, size }: { params: DogShapeParams; colour: string;
         <path d={s.body} fill={colour} />
         <g fill={colour}>{s.legsNear.map((d, i) => <path key={i} d={d} />)}</g>
         <path d={s.earNear} fill={colour} />
-        <path d={s.mouth} fill="none" strokeWidth={0.012} />
+      </g>
+
+      <g clipPath={`url(#${id}c)`} style={{ mixBlendMode: 'multiply' }} opacity={strength}>
+        <rect x={-2} y={-3} width={8} height={6} fill={`url(#${id}p)`} />
+      </g>
+
+      <g stroke={ink} strokeWidth={0.015} fill="none" strokeLinejoin="round" strokeLinecap="round">
+        <path d={s.body} />
+        <path d={s.mouth} strokeWidth={0.012} />
       </g>
       <circle cx={s.eye[0]} cy={s.eye[1]} r={0.026} fill={ink} />
       <circle cx={s.nose[0]} cy={s.nose[1]} r={0.033} fill={ink} />

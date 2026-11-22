@@ -49,6 +49,30 @@ export interface DogShapeParams {
   coat: CoatKind;
 }
 
+/**
+ * Which processed fur tile goes with which coat. The tiles are neutral grey
+ * grain (see scripts/build-fur.mjs), painted over the flat colour rather
+ * than instead of it, so the colour still comes entirely from the genes.
+ */
+export const FUR_TILE: Record<CoatKind, string> = {
+  smooth: 'smooth_short',
+  short: 'smooth_short',
+  silky: 'silky_long',
+  long: 'feathered',
+  doubleThick: 'plush_double',
+  wire: 'wiry_rough',
+  wavyFurnished: 'wavy',
+  curly: 'curly',
+  corded: 'corded',
+  hairless: 'hairless_skin',
+};
+
+/** How strongly each coat's grain shows. A smooth dog is almost bare. */
+export const FUR_STRENGTH: Record<CoatKind, number> = {
+  smooth: 0.22, short: 0.3, silky: 0.5, long: 0.6, doubleThick: 0.62,
+  wire: 0.75, wavyFurnished: 0.6, curly: 0.72, corded: 0.8, hairless: 0.3,
+};
+
 export interface DogShape {
   body: string;
   legsFar: string[];
