@@ -100,8 +100,14 @@ function smooth(points: Point[], closed: boolean, tension = 1): string {
   return closed ? `${d} Z` : d;
 }
 
-/** Walk a spine's top edge forward and its underside back, as one outline. */
-function sheathe(spine: Station[]): Point[] {
+/**
+ * Walk a spine's top edge forward and its underside back, as one outline.
+ *
+ * `tuft` breaks the edge into irregular points rather than a smooth curve,
+ * which is what makes a wire or shaggy coat read as hair instead of as a
+ * slightly fatter smooth dog.
+ */
+function sheathe(spine: Station[], tuft = 0, amplitude = 0, seed = 1): Point[] {
   const n = spine.length;
   const normalAt = (i: number): Point => {
     const prev = spine[Math.max(0, i - 1)];
@@ -115,11 +121,27 @@ function sheathe(spine: Station[]): Point[] {
 
   const top: Point[] = [];
   const bottom: Point[] = [];
+  // A furnished edge gets extra points between the stations so the tufts
+  // have somewhere to live; a smooth one stays as sparse as it was.
+  const per = tuft > 0.05 ? 3 : 1;
+
   for (let i = 0; i < n; i++) {
     const s = spine[i];
+    const next = spine[Math.min(n - 1, i + 1)];
     const [nx, ny] = normalAt(i);
-    top.push(pt(s.x + nx * s.up, s.y + ny * s.up));
-    bottom.push(pt(s.x - nx * s.down, s.y - ny * s.down));
+    for (let k = 0; k < (i === n - 1 ? 1 : per); k++) {
+      const t = k / per;
+      const x = s.x + (next.x - s.x) * t;
+      const y = s.y + (next.y - s.y) * t;
+      // Displaced by a fixed distance, not by a share of the thickness:
+      // a percentage shreds the thin parts of the dog while barely showing
+      // on the thick ones.
+      const jitter = tuft * amplitude;
+      const up = s.up + jitter * wobble(i * per + k, 3 + seed);
+      const down = s.down + jitter * wobble(i * per + k, 11 + seed);
+      top.push(pt(x + nx * up, y + ny * up));
+      bottom.push(pt(x - nx * down, y - ny * down));
+    }
   }
   return [...top, ...bottom.reverse()];
 }
@@ -139,15 +161,52 @@ const COAT_FLUFF: Record<CoatKind, number> = {
 };
 
 /**
- * How much more the coat shows in each region than it does over the ribs.
- * A thick-coated dog is not evenly furry: it has a ruff round the neck,
- * breeches behind the thigh and a plume on the tail, and those are most of
- * what makes a spitz look like a spitz.
+ * FURNISHINGS
+ *
+ * A coated dog is not evenly furry, and the places where it is furry are
+ * most of what tells two coats apart. The reference art bible names them:
+ * a ruff round the neck, feathering on the chest and the backs of the legs,
+ * a fringe along the belly, a plume on the tail, furnishings on the ears,
+ * brows and muzzle.
+ *
+ * Each number is how far that region stands out beyond the dog's own
+ * outline, as a share of withers height. Zero means the coat lies flat
+ * there — a smooth dog has none of it anywhere, which is why a smooth dog
+ * reads as the shape of the animal and a rough one reads as a cloud.
  */
-const COAT_RUFF: Record<CoatKind, number> = {
-  hairless: 1, smooth: 1, short: 1, silky: 1.4, long: 1.8,
-  doubleThick: 2.4, wire: 1.2, wavyFurnished: 1.5, curly: 1.3, corded: 1.6,
+interface Furnishings {
+  ruff: number;
+  chest: number;
+  belly: number;
+  tail: number;
+  brow: number;
+  beard: number;
+  /** How ragged the edge is where the coat stands out: 0 smooth, 1 tufted. */
+  tufting: number;
+}
+
+const FUR: Record<CoatKind, Furnishings> = {
+  hairless: { ruff: 0, chest: 0, belly: 0, tail: 0, brow: 0, beard: 0, tufting: 0 },
+  smooth: { ruff: 0, chest: 0, belly: 0, tail: 0, brow: 0, beard: 0, tufting: 0 },
+  short: { ruff: 0, chest: 0, belly: 0, tail: 0.01, brow: 0, beard: 0, tufting: 0.1 },
+  silky: { ruff: 0.03, chest: 0.05, belly: 0.05, tail: 0.1, brow: 0, beard: 0, tufting: 0.5 },
+  long: { ruff: 0.07, chest: 0.08, belly: 0.09, tail: 0.14, brow: 0.01, beard: 0.02, tufting: 0.7 },
+  doubleThick: { ruff: 0.1, chest: 0.06, belly: 0.04, tail: 0.16, brow: 0, beard: 0, tufting: 0.55 },
+  wire: { ruff: 0.02, chest: 0.03, belly: 0.03, tail: 0.03, brow: 0.025, beard: 0.045, tufting: 0.95 },
+  wavyFurnished: { ruff: 0.05, chest: 0.06, belly: 0.06, tail: 0.09, brow: 0.02, beard: 0.04, tufting: 0.75 },
+  curly: { ruff: 0.06, chest: 0.06, belly: 0.05, tail: 0.1, brow: 0.015, beard: 0.035, tufting: 0.85 },
+  corded: { ruff: 0.09, chest: 0.11, belly: 0.12, tail: 0.13, brow: 0.02, beard: 0.05, tufting: 0.3 },
 };
+
+/**
+ * A repeatable wobble in the range -1..1. Used to break up a furnished edge
+ * into tufts. Derived from the position along the outline rather than from
+ * a random number, so the same dog is drawn the same way every time.
+ */
+function wobble(i: number, seed: number): number {
+  const v = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+  return (v - Math.floor(v)) * 2 - 1;
+}
 
 export function buildDogShape(p: DogShapeParams): DogShape {
   const sub = clamp01(p.substance / 100);
@@ -157,6 +216,7 @@ export function buildDogShape(p: DogShapeParams): DogShape {
   const sound = clamp01(p.structure / 100);
   const dwarf = clamp01(p.legShortening);
   const fluff = COAT_FLUFF[p.coat] ?? 0;
+  const fur = FUR[p.coat] ?? FUR.smooth;
 
   // ------------------------------------------------------------ the frame
   // Measured off the reference illustrations: a moderate dog is 0.49 deep
@@ -241,14 +301,36 @@ export function buildDogShape(p: DogShapeParams): DogShape {
     { x: croupX, y: croupY, up: croupR * 0.92, down: croupR * 1.0 },
     { x: croupX + 0.07, y: croupY + 0.045, up: croupR * 0.62, down: croupR * 0.72 },
   ].map((s, i) => {
-    // Stations 4 to 7 are the neck and withers, where the ruff sits.
-    const ruff = i >= 4 && i <= 7 ? (COAT_RUFF[p.coat] ?? 1) : 1;
-    // The head keeps its shape: a furry dog does not get a furry muzzle.
-    const head = i <= 3 ? 0.35 : 1;
-    return { ...s, up: s.up + fluff * ruff * head, down: s.down + fluff * 0.8 * ruff * head };
+    // Which part of the dog each station is, so the right furnishing goes
+    // in the right place. The indices follow the list above: muzzle, stop,
+    // skull, poll, then the neck, then the body back to the tail.
+    const isMuzzle = i <= 2;
+    const isHead = i >= 3 && i <= 4;
+    const isNeck = i >= 5 && i <= 7;
+    const isChest = i === 8 || i === 9;
+    const isBelly = i >= 10 && i <= 12;
+
+    let up = s.up + fluff;
+    let down = s.down + fluff * 0.8;
+    if (isMuzzle) {
+      // A furry dog does not have a furry nose; it has a beard.
+      up = s.up + fluff * 0.2 + fur.brow * 0.3;
+      down = s.down + fluff * 0.2 + fur.beard;
+    } else if (isHead) {
+      up = s.up + fluff * 0.5 + fur.brow;
+      down = s.down + fluff * 0.5;
+    } else if (isNeck) {
+      up += fur.ruff;
+      down += fur.ruff * 1.2;
+    } else if (isChest) {
+      down += fur.chest;
+    } else if (isBelly) {
+      down += fur.belly;
+    }
+    return { ...s, up, down };
   });
 
-  const outline = sheathe(spine);
+  const outline = sheathe(spine, fur.tufting, Math.max(0.006, fluff * 0.3), 1);
 
   // ------------------------------------------------------------- the legs
   const boneW = (lerp(0.038, 0.095, sub) + fluff * 0.5) * (1 + 0.35 * dwarf);
@@ -309,7 +391,7 @@ export function buildDogShape(p: DogShapeParams): DogShape {
   // ------------------------------------------------------------- the tail
   const tailBase = pt(croupX + 0.05, croupY - croupR * 0.5);
   const tailLength = lerp(0.58, 0.4, sub) + fluff * 2;
-  const tailW = lerp(0.02, 0.042, sub) + fluff * 2.2;
+  const tailW = lerp(0.02, 0.042, sub) + fluff * 1.2 + fur.tail;
   // Clamped between the legs, through level, to curled tight over the back.
   const tailAngle = lerp(Math.PI * 0.62, -Math.PI * 0.62, tailUp);
   const tailCurl = lerp(-0.1, 2.2, tailUp);
@@ -326,7 +408,7 @@ export function buildDogShape(p: DogShapeParams): DogShape {
       down: tailW * (1 - t * 0.55),
     });
   }
-  const tail = smooth(sheathe(spineTail), true, 0.8);
+  const tail = smooth(sheathe(spineTail, fur.tufting, Math.max(0.006, fluff * 0.35), 5), true, 0.8);
 
   // ------------------------------------------------------------- the ears
   const earRootX = skullX + skullR * 0.25;
