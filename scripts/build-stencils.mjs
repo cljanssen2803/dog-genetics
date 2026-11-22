@@ -31,6 +31,24 @@ if (!existsSync(IN)) throw new Error('no art-in/stencils folder');
 mkdirSync(OUT, { recursive: true });
 mkdirSync(TMP, { recursive: true });
 
+/**
+ * WHERE ON THE CANVAS THE DOG GOES.
+ *
+ * Not flush to the edges, which is what cropping to the dog gave at first
+ * and which looked tidy until the tails went on. A tail is drawn as its own
+ * layer in the same canvas, rooted at the rump and trailing BACKWARDS, so
+ * it needs empty canvas behind the dog to live in - and a greyhound's whip
+ * tail is nearly a quarter of the canvas long. Flush to the left edge, the
+ * rump sat 12% in and the tail ran off the picture and was clipped away.
+ *
+ * The same goes upwards for an erect ear, and downwards: the game draws its
+ * ground line at 88% of the canvas, not at the very bottom.
+ */
+const LEFT = 0.16;    // room behind the dog for the tail
+const RIGHT = 0.04;   // a little in front of the nose
+const TOP = 0.06;     // room above the back for an ear
+const GROUND = 0.88;  // where the feet stand
+
 const W = 724; // the canvas the existing sprites use
 const H = 543;
 
@@ -243,11 +261,13 @@ for (const file of files) {
   const rawOut = join(TMP, 'out.rgba');
   writeFileSync(rawOut, rgba);
   const name = file.replace(/\.\w+$/, '.png');
-  // Fit onto the game's canvas, standing on the ground line.
+  // Fit onto the game's canvas INSIDE the margins, standing on the ground.
   execFileSync(
     ffmpeg,
     ['-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${cw}x${ch}`, '-i', rawOut,
-     '-vf', `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih):color=#00000000`,
+     '-vf',
+     `scale=${Math.round(W * (1 - LEFT - RIGHT))}:${Math.round(H * (GROUND - TOP))}:force_original_aspect_ratio=decrease,` +
+     `pad=${W}:${H}:${Math.round(W * LEFT)}+(${Math.round(W * (1 - LEFT - RIGHT))}-iw)/2:${Math.round(H * GROUND)}-ih:color=#00000000`,
      join(OUT, name)],
     { stdio: 'pipe' },
   );

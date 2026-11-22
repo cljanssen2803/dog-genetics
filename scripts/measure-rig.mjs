@@ -25,10 +25,19 @@ mkdirSync(TMP, { recursive: true });
 const W = 724;   // measure on the game's own canvas, so the answer is in its
 const H = 543;   // coordinates and needs no conversion
 
-/** The offsets the hand-measured table applied, kept so nothing shifts. */
-const TAIL_BACK = 2.4;  // percent of canvas width, behind the rump corner
-const TAIL_DOWN = 2.7;  // percent of canvas height, below it
-const EAR_DOWN = 6.0;   // percent of canvas height, below the skull top
+/**
+ * Small offsets from the landmark to where the part actually roots.
+ *
+ * The tail is pushed INTO the dog, forward of the rump corner and below it,
+ * because the tail is drawn behind the body: a root buried a little way
+ * inside can never open into a gap, whereas a root sat exactly on the
+ * outline leaves one the moment anything is scaled. The first version of
+ * this file had the sign the other way, which hung every tail a couple of
+ * percent off the back of the dog with daylight between.
+ */
+const TAIL_FORWARD = 2.4; // percent of canvas width, forward of the rump
+const TAIL_DOWN = 3.2;    // percent of canvas height, below it
+const EAR_DOWN = 6.0;     // percent of canvas height, below the skull top
 
 function rig(path) {
   const raw = join(TMP, 'r.rgba');
@@ -90,7 +99,7 @@ function rig(path) {
   const pc = (v, of) => Math.round((v / of) * 1000) / 10;
   return {
     ear: [pc(skullX, W), pc(skullY, H) + EAR_DOWN],
-    tail: [pc(rumpX, W) - TAIL_BACK, pc(rumpY, H) + TAIL_DOWN],
+    tail: [pc(rumpX, W) + TAIL_FORWARD, pc(rumpY, H) + TAIL_DOWN],
   };
 }
 
