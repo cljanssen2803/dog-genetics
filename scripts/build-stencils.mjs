@@ -24,8 +24,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const IN = join(process.cwd(), 'art-in', 'stencils');
-const OUT = join(process.cwd(), 'public', 'sprites2', 'bodies');
+const IN = join(process.cwd(), 'art-in', process.argv[2] ?? 'stencils');
+const OUT = join(process.cwd(), 'public', 'sprites2', process.argv[3] ?? 'bodies');
 const TMP = join(process.cwd(), 'art-in', '.sttmp');
 if (!existsSync(IN)) throw new Error('no art-in/stencils folder');
 mkdirSync(OUT, { recursive: true });
