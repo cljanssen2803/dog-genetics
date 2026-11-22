@@ -703,7 +703,7 @@ const BODY_TARGET: Record<Silhouette, { leg: number; long: number }> = {
   hound: { leg: 0.47, long: 1.86 },
   terrier: { leg: 0.53, long: 1.58 },
   spitz: { leg: 0.50, long: 1.58 },
-  softWavy: { leg: 0.49, long: 1.76 },
+  softWavy: { leg: 0.52, long: 1.68 },
   spaniel: { leg: 0.45, long: 1.78 },
   // Heavy dogs: deep bodies on short, thick legs.
   bully: { leg: 0.44, long: 1.70 },
@@ -727,8 +727,12 @@ const BODY_TARGET: Record<Silhouette, { leg: number; long: number }> = {
   long: { leg: 0.46, long: 1.80 },
   doubleThick: { leg: 0.46, long: 1.70 },
   wire: { leg: 0.50, long: 1.76 },
-  wavyFurnished: { leg: 0.48, long: 1.74 },
-  curly: { leg: 0.48, long: 1.74 },
+  // A poodle is the archetype for both of these, and a poodle is a SQUARE,
+  // leggy dog - body about as long as it is tall at the shoulder. Given a
+  // retriever's proportions it reads as a curly labrador, which is what it
+  // was doing.
+  wavyFurnished: { leg: 0.52, long: 1.66 },
+  curly: { leg: 0.55, long: 1.58 },
   corded: { leg: 0.30, long: 1.80 },
   hairless: { leg: 0.56, long: 1.80 },
 };
