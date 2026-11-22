@@ -126,16 +126,27 @@ function sheathe(spine: Station[]): Point[] {
 
 /** How far the coat puffs the outline out. */
 const COAT_FLUFF: Record<CoatKind, number> = {
-  hairless: -0.008,
+  hairless: -0.01,
   smooth: 0,
-  short: 0.005,
-  silky: 0.022,
-  long: 0.042,
-  doubleThick: 0.05,
-  wire: 0.026,
-  wavyFurnished: 0.038,
-  curly: 0.044,
-  corded: 0.06,
+  short: 0.008,
+  silky: 0.04,
+  long: 0.075,
+  doubleThick: 0.085,
+  wire: 0.042,
+  wavyFurnished: 0.065,
+  curly: 0.072,
+  corded: 0.1,
+};
+
+/**
+ * How much more the coat shows in each region than it does over the ribs.
+ * A thick-coated dog is not evenly furry: it has a ruff round the neck,
+ * breeches behind the thigh and a plume on the tail, and those are most of
+ * what makes a spitz look like a spitz.
+ */
+const COAT_RUFF: Record<CoatKind, number> = {
+  hairless: 1, smooth: 1, short: 1, silky: 1.4, long: 1.8,
+  doubleThick: 2.4, wire: 1.2, wavyFurnished: 1.5, curly: 1.3, corded: 1.6,
 };
 
 export function buildDogShape(p: DogShapeParams): DogShape {
@@ -148,10 +159,14 @@ export function buildDogShape(p: DogShapeParams): DogShape {
   const fluff = COAT_FLUFF[p.coat] ?? 0;
 
   // ------------------------------------------------------------ the frame
-  // A balanced dog is as deep through the chest as it is long in the leg.
-  // A heavy one is deeper, a racy one shallower, and the legs take up the
-  // difference so the withers stay at height 1.
-  const chestDepth = lerp(0.4, 0.6, sub);
+  // Measured off the reference illustrations: a moderate dog is 0.49 deep
+  // through the chest and 0.51 in the leg, a mastiff 0.64 and 0.36.
+  //
+  // Note what is NOT here. A racy dog is not shallow-chested — a greyhound
+  // is as deep as a labrador or deeper. What makes it look racy is the huge
+  // tuck-up behind the ribs and the fine bone, which are set below. Getting
+  // this backwards made every lean dog look starved rather than athletic.
+  const chestDepth = lerp(0.47, 0.64, sub);
   const legLength = (1 - chestDepth) * (1 - 0.64 * dwarf);
   const withersY = -(legLength + chestDepth);
   const elbowY = -legLength;
@@ -179,7 +194,7 @@ export function buildDogShape(p: DogShapeParams): DogShape {
   const pollY = backY - neckLength * neckRise;
 
   const headLength = lerp(0.34, 0.42, sub) * lerp(0.84, 1.1, muz);
-  const skullR = lerp(0.115, 0.15, sub) * lerp(1.14, 0.95, muz);
+  const skullR = lerp(0.12, 0.195, sub) * lerp(1.16, 0.94, muz);
   const muzzleLength = headLength * lerp(0.26, 0.58, muz);
   const muzzleR = skullR * lerp(0.9, 0.46, muz);
   // Nearly level off the poll; only a heavy, low-headed dog droops.
@@ -192,7 +207,7 @@ export function buildDogShape(p: DogShapeParams): DogShape {
   const noseY = stopY + muzzleLength * lerp(0.08, 0.2, muz);
 
   // The belly: a deep tuck on a racy dog, almost none on a heavy one.
-  const tuck = lerp(0.16, 0.015, sub);
+  const tuck = lerp(0.26, 0.015, sub);
   const loinR = chestR - tuck * 0.5;
   // A sound back is level; a weak one dips behind the withers.
   const dip = lerp(0.055, 0.0, sound);
@@ -210,7 +225,10 @@ export function buildDogShape(p: DogShapeParams): DogShape {
     { x: pollX, y: pollY, up: skullR * 0.9, down: skullR * 1.05 },
     // Down the neck. The crest is the thick part.
     { x: crestX, y: crestY, up: neckR * 1.15, down: neckR * 1.5 },
-    { x: lerp(crestX, withersX, 0.62), y: lerp(crestY, backY, 0.62), up: neckR * 1.25, down: neckR * 2.1 },
+    // The base of the neck, where the forechest juts ahead of the front leg.
+    // Without this the chest looks sliced off and the leg hangs from nothing.
+    { x: lerp(crestX, withersX, 0.58), y: lerp(crestY, backY, 0.58), up: neckR * 1.25, down: neckR * 2.0 },
+    { x: lerp(crestX, withersX, 0.86), y: lerp(crestY, backY, 0.9), up: chestR * 0.8, down: chestR * lerp(0.95, 1.15, sub) },
     // Withers, where the neck becomes the body.
     { x: withersX, y: backY, up: chestR * 0.97, down: chestR * 1.02 },
     // Shoulder and rib cage: the deepest part of the dog.
@@ -222,7 +240,13 @@ export function buildDogShape(p: DogShapeParams): DogShape {
     // Croup and the point of the buttock.
     { x: croupX, y: croupY, up: croupR * 0.92, down: croupR * 1.0 },
     { x: croupX + 0.07, y: croupY + 0.045, up: croupR * 0.62, down: croupR * 0.72 },
-  ].map((s) => ({ ...s, up: s.up + fluff, down: s.down + fluff * 0.7 }));
+  ].map((s, i) => {
+    // Stations 4 to 7 are the neck and withers, where the ruff sits.
+    const ruff = i >= 4 && i <= 7 ? (COAT_RUFF[p.coat] ?? 1) : 1;
+    // The head keeps its shape: a furry dog does not get a furry muzzle.
+    const head = i <= 3 ? 0.35 : 1;
+    return { ...s, up: s.up + fluff * ruff * head, down: s.down + fluff * 0.8 * ruff * head };
+  });
 
   const outline = sheathe(spine);
 
