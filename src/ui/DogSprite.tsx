@@ -37,7 +37,11 @@ import {
   type Silhouette,
 } from '../engine/phenotype';
 
-const BASE = `${import.meta.env.BASE_URL}sprites/`;
+// `import.meta.env` only exists when Vite is doing the building. The dev
+// gallery scripts render this component under plain node, where reading
+// BASE_URL off it throws and nothing renders at all, so fall back to the
+// site root - which is what a script's output is served from anyway.
+const BASE = `${import.meta.env?.BASE_URL ?? '/'}sprites/`;
 
 /**
  * Bodies, ears and tails ship as WebP; the marking masks are still PNG.
@@ -603,84 +607,172 @@ function Face({
  * body's box to that body's box — a Bulldog's head sits lower and further
  * forward, and its tan points and blaze have to move with it.
  */
-const BODY_BOX: Record<string, [number, number, number, number]> = {
-  'body-bull.png': [18.4, 19.2, 90.2, 87.3],
-  'body-curly.png': [19.3, 10.9, 89.4, 87.3],
-  'body-double.png': [19.5, 13.4, 90.6, 91.5],
-  'body-hairless.png': [20.2, 10.5, 90.1, 88.4],
-  'body-heavy.png': [20.3, 15.1, 92.8, 90.1],
-  'body-long.png': [18.0, 11.4, 94.2, 92.3],
-  'body-sighthound.png': [19.5, 12.5, 92.4, 90.8],
-  'body-silky.png': [16.7, 12.3, 92.8, 91.9],
-  'body-smooth.png': [19.5, 13.1, 89.4, 87.3],
-  'body-spitz.png': [20.9, 12.9, 91.2, 91.0],
-  'body-wavy.png': [18.9, 13.1, 91.6, 89.5],
-  'body-wire.png': [18.2, 13.3, 92.4, 90.1],
-  'body-lowheavy.png': [17.1, 20.1, 92.7, 87.5],
-  'body-lowsmooth.png': [19.2, 21.0, 92.4, 87.1],
-  'body-flatlong.png': [16.9, 14.7, 91.0, 87.5],
-  'body-terrier.png': [19.2, 10.9, 89.5, 87.3],
-  'body-egg.png': [18.8, 12.9, 90.3, 87.8],
-  'body-jowl.png': [16.0, 10.9, 92.7, 87.3],
-  'body-lowwire.png': [18.4, 19.5, 90.2, 87.3],
-  'body-bully.png': [16.4, 10.9, 92.1, 87.3],
-  'body-spaniel.png': [15.2, 10.9, 93.4, 87.3],
-  'body-plush.png': [17.0, 10.9, 91.6, 87.3],
-  'body-mountain.png': [19.1, 10.9, 89.5, 87.3],
-  'body-basset.png': [18.4, 25.4, 90.2, 87.3],
-  'body-shepherd.png': [18.4, 8.7, 90.2, 87.3],
-  'body-softwavy.png': [18.4, 18.0, 90.2, 87.3],
-  'body-hound.png': [18.4, 9.9, 90.2, 87.3],
-  'body-greyhound.png': [18.2, 10.9, 90.3, 87.3],
-  'body-tallhound.png': [17.0, 6.6, 95.4, 87.8],
-  'body-wrinkle.png': [19.2, 17.9, 91.0, 88.6],
-  'body-roughhound.png': [21.3, 10.9, 87.3, 87.3],
-  'body-silkyhound.png': [18.9, 10.9, 89.6, 87.3],
-  'body-retriever.png': [12.8, 11.8, 95.7, 87.3],
-  'body-pointer.png': [16.7, 7.2, 94.5, 87.8],
-  'body-corded.png': [18.2, 9.9, 92.3, 87.8],
+/**
+ * The landmarks each marking mask has to be fitted to, measured from the
+ * artwork by `scripts/measure-boxes.mjs`:
+ *
+ *   [ front edge, BACK line, rear edge, BELLY line, GROUND ]
+ *
+ * all as percentages of the sprite canvas. The belly is the one that matters
+ * and the one a bounding box cannot give you. It is where the barrel of the
+ * dog stops and the legs begin, and it moves enormously across this set: a
+ * greyhound's legs are 52% of its height, a basset's are 8%. Fit a mask
+ * corner to corner between those two and the white that belongs on the
+ * basset's feet ends up smeared across its back, which is exactly what it
+ * used to do.
+ *
+ * The old table held twelve bodies and none of the short-legged ones, so
+ * they got no fit at all.
+ */
+const BODY_BOX: Record<string, [number, number, number, number, number]> = {
+  'body-basset.png': [0.7, 42.2, 99.2, 90.6, 98.9],
+  'body-bull.png': [0.1, 19.7, 99.7, 73.5, 99.6],
+  'body-bully.png': [0.1, 24.3, 99.7, 69.4, 99.6],
+  'body-corded.png': [0.1, 23.8, 99.7, 77.5, 99.6],
+  'body-curly.png': [0.1, 20.8, 99.7, 63.4, 99.6],
+  'body-double.png': [0.1, 18.2, 99.7, 71.6, 99.6],
+  'body-egg.png': [0.1, 24.1, 99.7, 64.5, 99.6],
+  'body-flatlong.png': [0.7, 42.7, 99.2, 98.2, 98.7],
+  'body-greyhound.png': [0.3, 20.3, 99.6, 47.1, 99.6],
+  'body-hairless.png': [0.1, 25.2, 99.7, 58.2, 99.6],
+  'body-heavy.png': [1.7, 21.5, 98.2, 65.9, 99.6],
+  'body-hound.png': [1.8, 23.8, 98.1, 54.9, 99.6],
+  'body-jowl.png': [1.7, 21.5, 98.2, 65.9, 99.6],
+  'body-long.png': [0.1, 26.9, 99.7, 71.5, 99.6],
+  'body-lowheavy.png': [0.1, 41.8, 99.7, 90.1, 99.6],
+  'body-lowsmooth.png': [0.1, 53, 99.7, 84.7, 99.6],
+  'body-lowwire.png': [0.7, 50.1, 99.2, 88.4, 98.9],
+  'body-mountain.png': [3.6, 17.9, 96.3, 73.3, 98.9],
+  'body-plush.png': [2.6, 13.8, 97.1, 74.2, 99.6],
+  'body-pointer.png': [2.3, 25, 97.5, 55.1, 99.6],
+  'body-retriever.png': [1.8, 23.8, 98.1, 54.9, 99.6],
+  'body-roughhound.png': [5, 18, 94.8, 60.2, 98.9],
+  'body-shepherd.png': [4.8, 25.2, 95, 56.2, 99.6],
+  'body-sighthound.png': [0.7, 23, 99, 49, 99.6],
+  'body-silky.png': [0.1, 23.8, 99.7, 66.1, 99.6],
+  'body-silkyhound.png': [3.6, 18, 96.3, 67, 98.9],
+  'body-smooth.png': [0.1, 23.6, 99.7, 57.1, 99.6],
+  'body-softwavy.png': [1.7, 22.5, 98.1, 65.4, 98.9],
+  'body-spaniel.png': [1.9, 28.5, 97.8, 74.8, 99.6],
+  'body-spitz.png': [3.2, 21, 96.5, 63.7, 99.6],
+  'body-tallhound.png': [7.2, 25, 92.5, 56, 99.6],
+  'body-terrier.png': [3, 25, 96.8, 57.6, 99.6],
+  'body-wavy.png': [0.1, 23, 99.7, 66.9, 99.6],
+  'body-wire.png': [0.1, 22.8, 99.7, 62.1, 99.6],
+  'body-wrinkle.png': [1.2, 19.2, 98.5, 63.9, 99.6],
 };
 
 /** The CSS transform that maps the smooth body's box onto another body's. */
-function stencilFit(bodySrc: string): string | undefined {
+/** One band of the fit: where to put it, and how to squash what goes in it. */
+export interface BandFit {
+  /** Clip in the DESTINATION, as top and bottom percentages of the canvas. */
+  from: number;
+  to: number;
+  transform: string;
+}
+
+/**
+ * Fits a marking mask - which was drawn on the smooth body - onto another
+ * body, in two bands split at the belly.
+ *
+ * Above the belly the mask's barrel is mapped onto this body's barrel; below
+ * it, the mask's legs onto this body's legs. Each band is clipped in the
+ * destination first and transformed inside that clip, so a dachshund's legs
+ * get the leg markings compressed into the sliver of height it actually has
+ * instead of dragging them up over its ribs.
+ */
+function stencilFit(bodySrc: string): BandFit[] | undefined {
   const from = BODY_BOX['body-smooth.png'];
   const to = BODY_BOX[bodySrc];
   if (!to || bodySrc === 'body-smooth.png') return undefined;
-  const sx = (to[2] - to[0]) / (from[2] - from[0]);
-  const sy = (to[3] - to[1]) / (from[3] - from[1]);
-  const dx = to[0] - from[0] * sx;
-  const dy = to[1] - from[1] * sy;
-  return `translate(${dx.toFixed(2)}%, ${dy.toFixed(2)}%) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  const [fx0, fBack, fx1, fBelly, fGround] = from;
+  const [tx0, tBack, tx1, tBelly, tGround] = to;
+
+  const sx = (tx1 - tx0) / (fx1 - fx0);
+  const dx = tx0 - fx0 * sx;
+
+  const band = (fTop: number, fBottom: number, tTop: number, tBottom: number): BandFit => {
+    // A band with no height would divide by zero and blank the dog.
+    const sy = fBottom - fTop > 0.5 ? (tBottom - tTop) / (fBottom - fTop) : 1;
+    const dy = tTop - fTop * sy;
+    return {
+      from: tTop,
+      to: tBottom,
+      transform: `translate(${dx.toFixed(2)}%, ${dy.toFixed(2)}%) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+    };
+  };
+
+  return [
+    // The barrel, from the back down to the belly. Started at the very top of
+    // the canvas so the head, which sits above the back line, comes with it.
+    { ...band(fBack, fBelly, tBack, tBelly), from: 0 },
+    // The legs, from the belly to the ground.
+    { ...band(fBelly, fGround, tBelly, tGround), to: 100 },
+  ];
 }
+
 
 /**
  * A marking stencil: a white-on-transparent shape drawn on the smooth body's
  * pose, used as a mask and filled with one colour. The body layer clips it,
  * so it cannot spill outside whichever body the dog actually has.
  */
-function Stencil({ src, colour, opacity, transform }: { src: string; colour: string; opacity: number; transform?: string }) {
+function Stencil({
+  src,
+  colour,
+  opacity,
+  transform,
+  bands,
+}: {
+  src: string;
+  colour: string;
+  opacity: number;
+  /** An extra transform applied on top of the fit, e.g. growing the mask. */
+  transform?: string;
+  /** The two-band fit onto this body. Absent means the mask is used as drawn. */
+  bands?: BandFit[];
+}) {
   const url = `url("${spriteUrl(src)}")`;
+  const paint: React.CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    background: colour,
+    transformOrigin: '0 0',
+    WebkitMaskImage: url,
+    maskImage: url,
+    WebkitMaskSize: 'contain',
+    maskSize: 'contain',
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskPosition: 'center',
+    maskPosition: 'center',
+  };
+
+  if (!bands) {
+    return <div style={{ ...paint, opacity, transform }} />;
+  }
+
+  // Each band is clipped FIRST, in the canvas's own coordinates, and the
+  // transform applied to the copy inside that clip. Clipping the transformed
+  // element instead would move the clip along with it and defeat the point.
   return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: 0,
-        background: colour,
-        opacity,
-        transform,
-        transformOrigin: '0 0',
-        WebkitMaskImage: url,
-        maskImage: url,
-        WebkitMaskSize: 'contain',
-        maskSize: 'contain',
-        WebkitMaskRepeat: 'no-repeat',
-        maskRepeat: 'no-repeat',
-        WebkitMaskPosition: 'center',
-        maskPosition: 'center',
-      }}
-    />
+    <div style={{ position: 'absolute', inset: 0, opacity }}>
+      {bands.map((b) => (
+        <div
+          key={`${b.from}-${b.to}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            clipPath: `inset(${b.from}% 0 ${100 - b.to}% 0)`,
+          }}
+        >
+          <div style={{ ...paint, transform: `${b.transform}${transform ? ` ${transform}` : ''}` }} />
+        </div>
+      ))}
+    </div>
   );
 }
+
 
 /**
  * One masked, tinted, shaded layer.
@@ -1049,8 +1141,8 @@ function Markings({
   noise: () => number;
   /** Where this body's eye and nose are, so head markings land on the head. */
   face: { eye: [number, number]; nose: [number, number] };
-  /** Stretches the smooth-body stencils onto this body. */
-  fit?: string;
+  /** Fits the smooth-body stencils onto this body, in two bands. */
+  fit?: BandFit[];
 }) {
   const shapes: React.ReactNode[] = [];
   const light = shade(base, 40);
@@ -1111,12 +1203,12 @@ function Markings({
   // A hand-drawn stripe stencil, tinted with the dark pigment and kept
   // translucent so it sits in the coat rather than on top of it.
   if (colour.brindle) {
-    shapes.push(<Stencil key="brindle" src="mark-brindle.png" colour={accent} opacity={0.42} transform={fit} />);
+    shapes.push(<Stencil key="brindle" src="mark-brindle.png" colour={accent} opacity={0.42} bands={fit} />);
   }
 
   // --- Tan points ------------------------------------------------------------
   if (colour.tanPoints) {
-    shapes.push(<Stencil key="tan" src="mark-tan.png" colour={accent} opacity={0.95} transform={fit} />);
+    shapes.push(<Stencil key="tan" src="mark-tan.png" colour={accent} opacity={0.95} bands={fit} />);
   }
 
   // --- Merle ---------------------------------------------------------------
@@ -1128,7 +1220,7 @@ function Markings({
   if (colour.merle) {
     const patchColour = colour.harlequin ? '#1d1a17' : colour.doubleMerle ? shade(base, 40) : forShading(colour.merlePatch);
     const opacity = colour.harlequin ? 0.96 : colour.merleSubtle ? 0.22 : colour.doubleMerle ? 0.35 : 0.9;
-    shapes.push(<Stencil key="merle" src="mark-merle.png" colour={patchColour} opacity={opacity} transform={fit} />);
+    shapes.push(<Stencil key="merle" src="mark-merle.png" colour={patchColour} opacity={opacity} bands={fit} />);
   }
 
   // --- White markings ------------------------------------------------------
@@ -1156,8 +1248,8 @@ function Markings({
     // The extreme-white stencil was drawn a whisker inside the body; grown a
     // touch so no coloured rim shows along the back.
     const grow = src === 'mark-extreme.png' ? ' translate(-1.7%, -1.7%) scale(1.035)' : '';
-    shapes.push(<Stencil key="white" src={src} colour={white} opacity={1} transform={`${fit ?? ''}${grow}`.trim() || undefined} />);
-    if (patches) shapes.push(<Stencil key="patches" src="mark-patches.png" colour={base} opacity={1} transform={fit} />);
+    shapes.push(<Stencil key="white" src={src} colour={white} opacity={1} bands={fit} transform={grow.trim() || undefined} />);
+    if (patches) shapes.push(<Stencil key="patches" src="mark-patches.png" colour={base} opacity={1} bands={fit} />);
   }
 
   // --- Ticking -------------------------------------------------------------
@@ -1176,7 +1268,7 @@ function Markings({
     shapes.push(<div key="spots" style={{ position: 'absolute', inset: 0 }}>{spots}</div>);
   } else if (colour.ticked && colour.white > 0.1) {
     // Ticking proper: a hand-drawn peppering of flecks, in the coat colour.
-    shapes.push(<Stencil key="ticking" src="mark-ticking.png" colour={colour.base} opacity={0.85} transform={fit} />);
+    shapes.push(<Stencil key="ticking" src="mark-ticking.png" colour={colour.base} opacity={0.85} bands={fit} />);
   }
 
   // --- Dark mask over the muzzle -------------------------------------------
