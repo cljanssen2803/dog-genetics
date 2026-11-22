@@ -34,14 +34,42 @@ mkdirSync(TMP, { recursive: true });
 const W = 724; // the canvas the existing sprites use
 const H = 543;
 
-/** Decode to greyscale at a known width, keeping the aspect ratio. */
+/**
+ * Decode to greyscale at the illustration's OWN resolution, not the game's.
+ *
+ * Shrinking to the canvas width first would throw away detail before the dog
+ * is even found, and a dog drawn small on a big page would end up a handful
+ * of pixels wide. Decode everything, crop to the dog, scale once at the end.
+ * Pages larger than this are shrunk only because the flood fill walks every
+ * pixel and there is no detail worth the wait beyond it.
+ */
+const MAX_DECODE = 1600;
+
+/** Ask ffmpeg how big the picture is. It reports the size while refusing to
+ *  decode without an output, so the answer arrives on the error stream. */
+function sizeOf(file) {
+  try {
+    execFileSync(ffmpeg, ['-i', join(IN, file)], { stdio: 'pipe' });
+  } catch (err) {
+    const m = /,\s(\d+)x(\d+)/.exec(String(err.stderr));
+    if (m) return { w: Number(m[1]), h: Number(m[2]) };
+  }
+  throw new Error(`could not read the size of ${file}`);
+}
+
 function load(file) {
+  const src = sizeOf(file);
+  // Keep the illustration's own resolution, capped only so the flood fill,
+  // which walks every pixel, does not crawl on a very large page.
+  const w = Math.min(MAX_DECODE, src.w - (src.w % 2));
+  const h = Math.round((src.h * w) / src.w / 2) * 2;
   const raw = join(TMP, 'in.gray');
-  execFileSync(ffmpeg, ['-y', '-i', join(IN, file), '-vf', `scale=${W}:-2`, '-pix_fmt', 'gray', '-f', 'rawvideo', raw], {
-    stdio: 'pipe',
-  });
-  const bytes = readFileSync(raw);
-  return { bytes, w: W, h: bytes.length / W };
+  execFileSync(
+    ffmpeg,
+    ['-y', '-i', join(IN, file), '-vf', `scale=${w}:${h}`, '-pix_fmt', 'gray', '-f', 'rawvideo', raw],
+    { stdio: 'pipe' },
+  );
+  return { bytes: readFileSync(raw), w, h };
 }
 
 /**
@@ -82,7 +110,7 @@ function background(img, wall) {
 }
 
 const files = readdirSync(IN).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort();
-console.log('stencil            coverage  verdict');
+console.log('stencil             ofpage framing  verdict');
 
 for (const file of files) {
   const img = load(file);
@@ -96,20 +124,57 @@ for (const file of files) {
 
   // Sanity: a dog should occupy a third to three-quarters of the frame.
   // Far less means the flood ate it; far more means the flood never got in.
-  const verdict = coverage < 0.08 ? 'LEAKED - outline too soft' : coverage > 0.85 ? 'FLOOD BLOCKED' : 'ok';
+  const verdict = coverage < 0.015 ? 'LEAKED - outline too soft' : coverage > 0.85 ? 'FLOOD BLOCKED' : 'ok';
 
-  // Build RGBA: alpha from the mask, grey from the drawing, with the paper's
-  // own off-white lifted to pure white so the tint reads cleanly.
-  const rgba = Buffer.alloc(w * h * 4);
-  for (let i = 0; i < bg.length; i++) {
-    const inside = !bg[i];
-    const v = bytes[i];
-    // Stretch 150..255 onto 90..255: keeps the shading, drops the paper tint.
-    const shade = Math.max(0, Math.min(255, Math.round(((v - 150) / 105) * 165 + 90)));
-    rgba[i * 4] = shade;
-    rgba[i * 4 + 1] = shade;
-    rgba[i * 4 + 2] = shade;
-    rgba[i * 4 + 3] = inside ? 255 : 0;
+  // CROP TO THE DOG.
+  //
+  // The illustrations do not arrive framed the same way: some fill the page,
+  // some sit small in the middle of a lot of paper. Scaling the whole page
+  // onto the game's canvas would therefore make one dog huge and the next a
+  // speck. So find the box the dog actually occupies and use only that. Every
+  // stencil then arrives at the same size, which is what lets the renderer
+  // compare them and stretch them to a dog's real proportions later.
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (bg[y * w + x]) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) {
+    console.log(`${file.replace(/\.\w+$/, '').padEnd(20)}     -   EMPTY - no dog found`);
+    continue;
+  }
+  // A couple of pixels of breathing room so the outline is never shaved off.
+  x0 = Math.max(0, x0 - 2);
+  y0 = Math.max(0, y0 - 2);
+  x1 = Math.min(w - 1, x1 + 2);
+  y1 = Math.min(h - 1, y1 + 2);
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  // How much of the page the dog was drawn on, which is worth knowing: a
+  // small number means the generator drew a stamp rather than a portrait.
+  const framing = (cw * ch) / (w * h);
+
+  // Build RGBA for the cropped box: alpha from the mask, grey from the
+  // drawing, with the paper's own off-white lifted to pure white so the tint
+  // reads cleanly.
+  const rgba = Buffer.alloc(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const src = (y + y0) * w + (x + x0);
+      const dst = (y * cw + x) * 4;
+      const v = bytes[src];
+      // Stretch 150..255 onto 90..255: keeps the shading, drops the paper tint.
+      const shade = Math.max(0, Math.min(255, Math.round(((v - 150) / 105) * 165 + 90)));
+      rgba[dst] = shade;
+      rgba[dst + 1] = shade;
+      rgba[dst + 2] = shade;
+      rgba[dst + 3] = bg[src] ? 0 : 255;
+    }
   }
 
   const rawOut = join(TMP, 'out.rgba');
@@ -118,13 +183,16 @@ for (const file of files) {
   // Fit onto the game's canvas, standing on the ground line.
   execFileSync(
     ffmpeg,
-    ['-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', rawOut,
+    ['-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${cw}x${ch}`, '-i', rawOut,
      '-vf', `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih):color=#00000000`,
      join(OUT, name)],
     { stdio: 'pipe' },
   );
 
-  console.log(`${file.replace(/\.\w+$/, '').padEnd(20)} ${(coverage * 100).toFixed(0).padStart(5)}%   ${verdict}`);
+  console.log(
+    `${file.replace(/\.\w+$/, '').padEnd(20)} ${(coverage * 100).toFixed(0).padStart(5)}%` +
+    ` ${(framing * 100).toFixed(0).padStart(6)}%   ${verdict}`,
+  );
 }
 
 rmSync(TMP, { recursive: true, force: true });
