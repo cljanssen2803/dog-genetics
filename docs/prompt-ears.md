@@ -1,14 +1,11 @@
 # Image prompt: the ten ears
 
-Paste the STYLE block plus ONE ear description per image. Ten images.
-
-The two rules that matter most are the framing ones. They are what let the
-code find the attachment point on its own, instead of me measuring ten of
-them by hand and getting them wrong.
+One fixed prompt. The ONLY thing that changes between images is the last
+line, `THIS EAR:`. Paste the block, swap that one line, ten times.
 
 ---
 
-## STYLE (paste this every time)
+## The prompt
 
 ```
 A single dog ear, drawn as a detailed black-and-white pencil illustration
@@ -26,54 +23,91 @@ ear only - the one on the viewer's side of the head. Not both ears, not a
 head, not a dog. Just the one ear.
 
 FRAMING: the ear fills about 90% of the image height and is centred
-horizontally. [INSERT THE FRAMING LINE FROM THE EAR BELOW]
+horizontally. The cut edge where the ear would meet the skull must be a
+clean, roughly straight edge touching the edge of the frame named below -
+not tapered to a point, not rounded off, not floating in the middle.
 
-The cut edge where the ear would meet the skull must be a clean, roughly
-straight edge touching that side of the frame - not tapered to a point,
-not rounded off, not floating in the middle of the image.
+THIS EAR: <<< ONE LINE FROM THE LIST BELOW >>>
 ```
 
 ---
 
-## The ten ears
+## The ten lines
 
-Six **stand up** from their base, so their base sits at the bottom:
+Replace `THIS EAR:` with exactly one of these.
 
-> FRAMING LINE: *"The base of the ear - where it joins the skull - sits at
-> the BOTTOM edge of the image, centred. The ear rises upward from there."*
+**erect**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A tall, pointed, fully upright ear like a German Shepherd's - broad at the base, tapering to a sharp tip, standing straight up, short fur, visible hair inside the ear opening.
+```
 
-| file | describe it as |
-|---|---|
-| `erect` | A tall, pointed, fully upright ear, like a German Shepherd's. Broad at the base, tapering to a sharp tip, standing straight up. Short fur, visible hair inside the ear opening. |
-| `semi` | A mostly upright ear whose top third tips forward and over, like a Collie's. Standing at the base, folded softly at the top. |
-| `button` | A small ear that stands at the base then folds sharply forward and down, the flap covering the ear opening, like a Jack Russell's. |
-| `bat` | A very large, wide, rounded upright ear, like a French Bulldog's or a Corgi's. Broad and tall with a rounded top, standing straight up. |
-| `rose` | A small ear folded back and outward so the inside shows, like a Greyhound's or a Bulldog's. Low, neat, curled back against the skull. |
-| `round` | A small, thick, rounded upright ear like a Chow's. Heavily furred, blunt and bear-like, barely tapering. |
+**semi**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A mostly upright ear whose top third tips forward and over, like a Collie's - standing firm at the base, folding softly near the tip.
+```
 
-Four **hang down** from their base, so their base sits at the top:
+**button**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A small ear that stands at the base then folds sharply forward and down, the flap covering the ear opening, like a Jack Russell's.
+```
 
-> FRAMING LINE: *"The base of the ear - where it joins the skull - sits at
-> the TOP edge of the image, centred. The ear hangs downward from there."*
+**bat**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A very large, wide, rounded upright ear like a French Bulldog's or a Corgi's - broad and tall with a rounded top, standing straight up.
+```
 
-| file | describe it as |
-|---|---|
-| `drop` | A medium pendant ear hanging flat against the cheek, like a Labrador's. Smooth, slightly rounded at the tip. |
-| `shortdrop` | A short, neat pendant ear that hangs only to the jaw, like a Beagle's. Rounded tip, close to the head, short fur. |
-| `hound` | A very long, heavy pendant ear hanging well past the jaw, like a Bloodhound's. Loose, soft, slightly folded along its length. |
-| `spaniel` | A long pendant ear covered in flowing feathered fur, like a Cocker Spaniel's. Wavy hair hanging well below the leather. |
+**rose**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A small ear folded back and outward so the inside surface shows, like a Greyhound's or a Bulldog's - low, neat, curled back against the skull.
+```
+
+**round**
+```
+THIS EAR: base at the BOTTOM edge of the image, ear rising upward. A small, thick, rounded upright ear like a Chow's - heavily furred, blunt and bear-like, barely tapering.
+```
+
+**drop**
+```
+THIS EAR: base at the TOP edge of the image, ear hanging downward. A medium pendant ear hanging flat against the cheek, like a Labrador's - smooth, slightly rounded at the tip.
+```
+
+**shortdrop**
+```
+THIS EAR: base at the TOP edge of the image, ear hanging downward. A short, neat pendant ear that hangs only as far as the jaw, like a Beagle's - rounded tip, lying close to the head, short fur.
+```
+
+**hound**
+```
+THIS EAR: base at the TOP edge of the image, ear hanging downward. A very long, heavy pendant ear hanging well past the jaw, like a Bloodhound's - loose, soft, slightly folded along its length.
+```
+
+**spaniel**
+```
+THIS EAR: base at the TOP edge of the image, ear hanging downward. A long pendant ear covered in flowing feathered fur, like a Cocker Spaniel's - wavy hair hanging well below the leather itself.
+```
 
 ---
 
-## Why the framing rules are there
+## Where they go
 
-The code finds the attachment point by itself: for a standing ear it takes
-the bottom-centre of the drawing, for a hanging ear the top-centre. That
-only works if the cut edge really is at that edge of the frame. An ear
-drawn floating in the middle, or tapered to a point at its base, has to be
-measured by hand - which is how the old set ended up with ten different
-hand-tuned anchors, scales and rotations.
+```
+C:\Users\court\OneDrive\Desktop\Sprite Kit\ears\
+```
+
+Named `erect.png`, `semi.png`, `button.png`, `bat.png`, `rose.png`,
+`round.png`, `drop.png`, `shortdrop.png`, `hound.png`, `spaniel.png`.
+
+---
+
+## Why the framing rules are fussy
+
+The code finds the attachment point by itself: bottom-centre of the
+drawing for a standing ear, top-centre for a hanging one. That only works
+if the cut edge really is at that edge of the frame. An ear drawn floating
+mid-canvas, or tapered to a point at its base, has to be measured by hand -
+which is how the old set ended up with ten different hand-tuned anchors,
+scales and rotations, one of them drawn nearly as tall as a whole dog.
 
 "Fills 90% of the height" matters for the same reason: every ear then
-arrives the same size, and the real size of each one is set once in code
-from anatomy, not reverse-engineered from the drawing.
+arrives the same size, and the true size of each is set once in code from
+anatomy rather than reverse-engineered from the picture.
