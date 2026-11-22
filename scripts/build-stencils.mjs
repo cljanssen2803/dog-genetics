@@ -126,6 +126,69 @@ for (const file of files) {
   // Far less means the flood ate it; far more means the flood never got in.
   const verdict = coverage < 0.015 ? 'LEAKED - outline too soft' : coverage > 0.85 ? 'FLOOD BLOCKED' : 'ok';
 
+  // KEEP ONLY THE DOG.
+  //
+  // The generator sometimes leaves a stray mark somewhere on the page - a
+  // stub of a second drawing, a smudge at the edge. The flood fill treats
+  // it as foreground like anything else, and because the crop below uses
+  // the bounding box, one speck in a corner stretches the box across the
+  // whole page and the dog comes out small and off-centre.
+  //
+  // But "throw away everything except the biggest shape" is too blunt: on a
+  // shaggy, corded or wire coat, dozens of fur wisps are drawn just clear of
+  // the body and are separate shapes of their own. Those are the coat, and
+  // losing them would shave the dog. So the test is not size, it is DISTANCE:
+  // keep whatever sits on or near the main shape, drop whatever is off on its
+  // own elsewhere on the page.
+  const keep = (() => {
+    const label = new Int32Array(bg.length).fill(-1);
+    const boxes = [];
+    let best = -1;
+    let bestSize = 0;
+    const stack = [];
+    for (let seed = 0; seed < bg.length; seed++) {
+      if (bg[seed] || label[seed] >= 0) continue;
+      const id = boxes.length;
+      const box = { x0: w, y0: h, x1: -1, y1: -1, size: 0 };
+      boxes.push(box);
+      stack.push(seed);
+      label[seed] = id;
+      while (stack.length) {
+        const i = stack.pop();
+        const x = i % w;
+        const y = (i / w) | 0;
+        box.size += 1;
+        if (x < box.x0) box.x0 = x;
+        if (x > box.x1) box.x1 = x;
+        if (y < box.y0) box.y0 = y;
+        if (y > box.y1) box.y1 = y;
+        if (x > 0 && !bg[i - 1] && label[i - 1] < 0) { label[i - 1] = id; stack.push(i - 1); }
+        if (x < w - 1 && !bg[i + 1] && label[i + 1] < 0) { label[i + 1] = id; stack.push(i + 1); }
+        if (y > 0 && !bg[i - w] && label[i - w] < 0) { label[i - w] = id; stack.push(i - w); }
+        if (y < h - 1 && !bg[i + w] && label[i + w] < 0) { label[i + w] = id; stack.push(i + w); }
+      }
+      if (box.size > bestSize) { bestSize = box.size; best = id; }
+    }
+
+    // A fur wisp is drawn just off the body, so its box still sits INSIDE
+    // the dog's own box. A stray mark is somewhere else on the page, so its
+    // box clears the dog's box entirely in at least one direction. That
+    // overlap test separates them without having to guess a distance.
+    //
+    // The size escape is for safety: anything as big as a fiftieth of the
+    // dog is kept whatever its position, because at that size it is far more
+    // likely to be part of the drawing than a smudge.
+    const dog = boxes[best];
+    const near = boxes.map((b, i) =>
+      i === best ||
+      b.size > dog.size / 50 ||
+      (b.x1 >= dog.x0 && b.x0 <= dog.x1 && b.y1 >= dog.y0 && b.y0 <= dog.y1));
+    return { label, near, dropped: near.filter((n) => !n).length };
+  })();
+  for (let i = 0; i < bg.length; i++) {
+    if (!bg[i] && !keep.near[keep.label[i]]) bg[i] = 1;
+  }
+
   // CROP TO THE DOG.
   //
   // The illustrations do not arrive framed the same way: some fill the page,
@@ -191,7 +254,8 @@ for (const file of files) {
 
   console.log(
     `${file.replace(/\.\w+$/, '').padEnd(20)} ${(coverage * 100).toFixed(0).padStart(5)}%` +
-    ` ${(framing * 100).toFixed(0).padStart(6)}%   ${verdict}`,
+    ` ${(framing * 100).toFixed(0).padStart(6)}%   ${verdict}` +
+    (keep.dropped ? `  (dropped ${keep.dropped} stray mark${keep.dropped > 1 ? 's' : ''})` : ''),
   );
 }
 

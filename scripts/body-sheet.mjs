@@ -10,11 +10,12 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import ffmpeg from 'ffmpeg-static';
 import { join } from 'node:path';
 
-const dir = join(process.cwd(), 'public', 'sprites2', 'bodies-v3');
+const folder = process.argv[2] ?? 'bodies-v3';
+const dir = join(process.cwd(), 'public', 'sprites2', folder);
 const files = readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
 
 // Reuse the measurer rather than repeating its logic here.
-const out = execFileSync('node', ['scripts/measure-bodies.mjs', 'bodies-v3'], { encoding: 'utf8' });
+const out = execFileSync('node', ['scripts/measure-bodies.mjs', folder], { encoding: 'utf8' });
 const stats = new Map();
 for (const line of out.split('\n')) {
   const m = /^(\S+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)/.exec(line);

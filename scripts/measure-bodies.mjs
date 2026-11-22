@@ -76,9 +76,23 @@ function measure(path) {
   const depths = [];
   for (let x = Math.round(x0 + length * 0.25); x <= Math.round(x0 + length * 0.6); x++) {
     if (top[x] < 0) continue;
-    let y = top[x];
-    while (y <= y1 && on[y * w + x]) y += 1;
-    depths.push({ x, bottom: y - 1 });
+    // Not "walk down from the topmost pixel": on a shaggy, wire or corded
+    // coat the topmost pixel is the tip of a hair standing clear of the
+    // back, and the walk stops in the gap under it after two pixels. Take
+    // the LONGEST unbroken run in the column instead - that is the body,
+    // whatever is floating above it.
+    let bestLen = 0;
+    let bestEnd = top[x];
+    let runStart = -1;
+    for (let y = top[x]; y <= y1 + 1; y++) {
+      const solid = y <= y1 && on[y * w + x] === 1;
+      if (solid && runStart < 0) runStart = y;
+      if (!solid && runStart >= 0) {
+        if (y - runStart > bestLen) { bestLen = y - runStart; bestEnd = y - 1; }
+        runStart = -1;
+      }
+    }
+    depths.push({ x, bottom: bestEnd });
   }
   depths.sort((a, b) => a.bottom - b.bottom);
   // The median column, so one stray run cannot move the answer.
