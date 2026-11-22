@@ -510,18 +510,25 @@ export function DogSprite({ dog, size = 120, className = '', framed = true, asle
           </div>
         </div>
 
-        {/* The dog itself, carrying all the markings. */}
-        <Layer src={art.bodySrc} colour={art.fill} onLoad={() => setReady(true)}>
-          {art.markings}
-        </Layer>
+        {/* The dog itself, carrying all the markings. Both are stretched
+            together by the warp, since a marking belongs to the coat it is
+            painted on; the ear and tail are outside it and are moved to
+            wherever the warp has taken their attachment points instead. */}
+        <Banded bands={art.bodyBands}>
+          <Layer src={art.bodySrc} colour={art.fill} onLoad={() => setReady(true)}>
+            {art.markings}
+          </Layer>
+        </Banded>
 
         {/* The head, ear and face — enlarged together on a puppy. */}
         <div style={{ position: 'absolute', inset: 0, transform: headScale > 1 ? `scale(${headScale.toFixed(3)}, ${(headScale * 1.04).toFixed(3)})` : undefined, transformOrigin: `${art.headPivot[0]}% ${art.headPivot[1]}%` }}>
           {headScale > 1 && (
             <div style={{ position: 'absolute', inset: 0, WebkitMaskImage: art.headClip, maskImage: art.headClip, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
-              <Layer src={art.bodySrc} colour={art.fill}>
-                {art.markings}
-              </Layer>
+              <Banded bands={art.bodyBands}>
+                <Layer src={art.bodySrc} colour={art.fill}>
+                  {art.markings}
+                </Layer>
+              </Banded>
             </div>
           )}
 
@@ -663,6 +670,132 @@ const BODY_BOX: Record<string, [number, number, number, number, number]> = {
 };
 
 /** The CSS transform that maps the smooth body's box onto another body's. */
+/**
+ * WHAT EACH SILHOUETTE SHOULD ACTUALLY LOOK LIKE.
+ *
+ * The stencils cannot carry this. Asked for a greyhound and a mastiff, the
+ * generator drew the same moderate dog twice: measured, seven of the eight
+ * build bodies sat between 0.58 and 0.66 leg, and the mastiff came out the
+ * same proportions as a retriever. Only the extremes - the dachshunds, the
+ * basset, the bulldog - came back genuinely different.
+ *
+ * So build is applied here instead, by stretching the drawing. Each entry is
+ * what a breed standard would say:
+ *
+ *   leg   how much of the dog's height is leg rather than body
+ *   long  body length, in heights at the shoulder
+ *
+ * A dog is warped from the proportions its stencil happens to have towards
+ * these, which is what makes a greyhound, a hound and a shepherd read as
+ * three different animals when they are drawn from one picture.
+ */
+const BODY_TARGET: Record<Silhouette, { leg: number; long: number }> = {
+  // Running dogs: long legs, short backs, deep chests.
+  greyhound: { leg: 0.62, long: 1.58 },
+  sighthound: { leg: 0.63, long: 1.62 },
+  roughHound: { leg: 0.60, long: 1.66 },
+  silkyHound: { leg: 0.58, long: 1.68 },
+  tallHound: { leg: 0.58, long: 1.52 },
+  // Working and sporting dogs: moderate, but not identical to each other.
+  pointer: { leg: 0.56, long: 1.72 },
+  retriever: { leg: 0.50, long: 1.76 },
+  shepherd: { leg: 0.52, long: 1.92 },
+  hound: { leg: 0.47, long: 1.86 },
+  terrier: { leg: 0.53, long: 1.58 },
+  spitz: { leg: 0.50, long: 1.58 },
+  softWavy: { leg: 0.49, long: 1.76 },
+  spaniel: { leg: 0.45, long: 1.78 },
+  // Heavy dogs: deep bodies on short, thick legs.
+  bully: { leg: 0.44, long: 1.70 },
+  egg: { leg: 0.47, long: 1.78 },
+  heavy: { leg: 0.40, long: 1.72 },
+  jowl: { leg: 0.38, long: 1.74 },
+  bull: { leg: 0.33, long: 1.62 },
+  wrinkle: { leg: 0.42, long: 1.66 },
+  mountain: { leg: 0.44, long: 1.68 },
+  plush: { leg: 0.45, long: 1.72 },
+  // The low dogs, where the artwork already gets it right.
+  basset: { leg: 0.17, long: 2.46 },
+  lowSmooth: { leg: 0.20, long: 2.70 },
+  lowHeavy: { leg: 0.18, long: 2.44 },
+  lowWire: { leg: 0.24, long: 2.74 },
+  flatLong: { leg: 0.10, long: 2.38 },
+  // Coat bodies, used when a dog has no build body of its own.
+  smooth: { leg: 0.52, long: 1.76 },
+  short: { leg: 0.52, long: 1.76 },
+  silky: { leg: 0.50, long: 1.76 },
+  long: { leg: 0.46, long: 1.80 },
+  doubleThick: { leg: 0.46, long: 1.70 },
+  wire: { leg: 0.50, long: 1.76 },
+  wavyFurnished: { leg: 0.48, long: 1.74 },
+  curly: { leg: 0.48, long: 1.74 },
+  corded: { leg: 0.30, long: 1.80 },
+  hairless: { leg: 0.56, long: 1.80 },
+};
+
+/**
+ * Stretches a body towards the proportions its silhouette should have, and
+ * a little further for this particular dog, so two puppies out of one litter
+ * are not the same picture.
+ *
+ * Split at the belly, like the marking fit: the legs are lengthened or
+ * shortened without the barrel coming with them. The ground and the top of
+ * the back stay put, so the dog keeps its height and goes on standing on the
+ * same line - only the share of that height which is leg changes.
+ *
+ * `drift` is the dog's own nudge, a few percent either way.
+ */
+function bodyWarp(
+  bodySrc: string,
+  silhouette: Silhouette,
+  drift: { leg: number; long: number },
+): { bands: BandFit[]; map: (p: [number, number]) => [number, number] } | undefined {
+  const box = BODY_BOX[bodySrc];
+  const target = BODY_TARGET[silhouette];
+  if (!box || !target) return undefined;
+  const [x0, back, x1, belly, ground] = box;
+
+  const height = ground - back;
+  const length = x1 - x0;
+  if (height < 1 || length < 1) return undefined;
+
+  // Where the belly has to move so that the leg share comes out right.
+  const wantLeg = Math.min(0.9, Math.max(0.05, target.leg * drift.leg));
+  const newBelly = ground - wantLeg * height;
+
+  // Horizontal: length is quoted in heights at the shoulder, but the two
+  // landmarks are percentages of DIFFERENT axes - x of 724, y of 543. A
+  // ratio between them is out by the canvas's own aspect unless it is
+  // divided back out, which is how every dog first came out 27% too long.
+  const ASPECT = 724 / 543;
+  const wantLength = (target.long * drift.long * height) / ASPECT;
+  const sx = Math.min(1.45, Math.max(0.7, wantLength / length));
+  const cx = (x0 + x1) / 2;
+  const dx = cx - cx * sx;
+
+  // The barrel, with the head above it along for the ride; then the legs.
+  const sUpper = (newBelly - back) / (belly - back);
+  const sLower = (ground - newBelly) / (ground - belly);
+  const tx = (sy: number, dy: number) =>
+    `translate(${dx.toFixed(2)}%, ${dy.toFixed(2)}%) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+
+  const dUpper = back - back * sUpper;
+  const dLower = newBelly - belly * sLower;
+
+  return {
+    bands: [
+      { from: 0, to: newBelly, transform: tx(sUpper, dUpper) },
+      { from: newBelly, to: 100, transform: tx(sLower, dLower) },
+    ],
+    // Ears and tails are drawn outside the warp, so their attachment points
+    // have to be moved by hand to wherever the warp has taken the body.
+    map: ([px, py]) => [
+      cx + (px - cx) * sx,
+      py <= belly ? back + (py - back) * sUpper : newBelly + (py - belly) * sLower,
+    ],
+  };
+}
+
 /** One band of the fit: where to put it, and how to squash what goes in it. */
 export interface BandFit {
   /** Clip in the DESTINATION, as top and bottom percentages of the canvas. */
@@ -717,6 +850,41 @@ function stencilFit(bodySrc: string): BandFit[] | undefined {
  * pose, used as a mask and filled with one colour. The body layer clips it,
  * so it cannot spill outside whichever body the dog actually has.
  */
+/**
+ * Draws its children once per band, each clipped to a slice of the canvas
+ * and stretched inside that slice.
+ *
+ * The clip goes on the OUTER element, which is untransformed, so the slice
+ * is measured in the canvas's own coordinates. Clipping the transformed
+ * element instead would carry the clip along with it and achieve nothing -
+ * which it duly did, the first time.
+ */
+function Banded({ bands, children }: { bands?: BandFit[]; children: React.ReactNode }) {
+  if (!bands) return <>{children}</>;
+  return (
+    <>
+      {bands.map((b, i) => (
+        <div
+          key={`${b.from}-${b.to}`}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            // Every band but the last runs a hair past its boundary. Clipped
+            // exactly, rounding leaves a hairline of background showing along
+            // the join; the next band is drawn over the overlap, and since
+            // both map the boundary to the same place there is nothing to see.
+            clipPath: `inset(${b.from}% 0 ${Math.max(0, 100 - b.to - (i < bands.length - 1 ? 0.6 : 0))}% 0)`,
+          }}
+        >
+          <div style={{ position: 'absolute', inset: 0, transform: b.transform, transformOrigin: '0 0' }}>
+            {children}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function Stencil({
   src,
   colour,
@@ -738,6 +906,7 @@ function Stencil({
     inset: 0,
     background: colour,
     transformOrigin: '0 0',
+    transform,
     WebkitMaskImage: url,
     maskImage: url,
     WebkitMaskSize: 'contain',
@@ -747,28 +916,11 @@ function Stencil({
     WebkitMaskPosition: 'center',
     maskPosition: 'center',
   };
-
-  if (!bands) {
-    return <div style={{ ...paint, opacity, transform }} />;
-  }
-
-  // Each band is clipped FIRST, in the canvas's own coordinates, and the
-  // transform applied to the copy inside that clip. Clipping the transformed
-  // element instead would move the clip along with it and defeat the point.
   return (
     <div style={{ position: 'absolute', inset: 0, opacity }}>
-      {bands.map((b) => (
-        <div
-          key={`${b.from}-${b.to}`}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            clipPath: `inset(${b.from}% 0 ${100 - b.to}% 0)`,
-          }}
-        >
-          <div style={{ ...paint, transform: `${b.transform}${transform ? ` ${transform}` : ''}` }} />
-        </div>
-      ))}
+      <Banded bands={bands}>
+        <div style={paint} />
+      </Banded>
     </div>
   );
 }
@@ -1019,7 +1171,22 @@ function describe(dog: Dog, drawLbs?: number, force?: SpriteOverride) {
   const legSquash = lowBody ? 1 : silhouette === 'spaniel' && shortLegs > 0 ? 0.88 : shortLegs === 2 ? 0.66 : shortLegs === 1 ? 0.82 : shepherd ? 0.93 : 1;
   const stretch = shepherd ? 1.1 : 1;
 
-  const bodyTransform = `scale(${(sizeScale * substance * stretch).toFixed(3)}, ${(sizeScale * legSquash).toFixed(3)})${standinStretch}`;
+  // THE WARP. Each dog gets its own small drift so a litter is not eight
+  // copies of one picture; the seed makes it the same drift every time.
+  const drift = {
+    leg: 1 + (noise() - 0.5) * 0.09,
+    long: 1 + (noise() - 0.5) * 0.07,
+  };
+  const warp = bodyWarp(bodySrc, silhouette, drift);
+  // Whatever the warp handles, the old blanket squash must stop doing, or
+  // the legs get shortened twice.
+  const squash = warp ? 1 : legSquash;
+  const stretchX = warp ? 1 : stretch;
+  if (warp) {
+    rig = { ear: warp.map(rig?.ear ?? SHARED_EAR), tail: warp.map(rig?.tail ?? SHARED_TAIL) };
+  }
+
+  const bodyTransform = `scale(${(sizeScale * substance * stretchX).toFixed(3)}, ${(sizeScale * squash).toFixed(3)})${standinStretch}`;
 
   const trueColour = coat.hairless ? shade(colour.base, 26) : colour.base;
   const base = forShading(trueColour);
@@ -1096,6 +1263,7 @@ function describe(dog: Dog, drawLbs?: number, force?: SpriteOverride) {
     ),
     tailFit: retarget(tailFit, rig?.tail, SHARED_TAIL),
     bodyTransform,
+    bodyBands: warp?.bands,
     base,
     // Ear leather is genuinely darker than body coat, and the contrast is what
     // makes an ear read as an ear rather than a bump on the skull.
