@@ -254,7 +254,9 @@ export function AnalyticsTab() {
           </div>
           <div className="h-2 rounded-full bg-[var(--bg-2)] overflow-hidden mb-3">
             <div
-              className="h-full bg-[var(--brand)] rounded-full transition-all"
+              /* Named, not "all": transition-all also animates colour, border and
+                 transform, so an unrelated re-style elsewhere starts sliding. */
+              className="h-full bg-[var(--brand)] rounded-full transition-[width] duration-300 ease-out"
               style={{ width: `${establishment.standardisation}%` }}
             />
           </div>

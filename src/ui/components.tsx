@@ -516,7 +516,10 @@ export function Segmented<T extends string>({
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-lg px-2 py-2 text-[12px] font-semibold transition-colors ${
+          /* 34px tall was under the comfortable thumb size. 40px inside the
+             control's own 4px padding makes the row 48, which reads right
+             against the 44px buttons beside it. */
+          className={`flex-1 rounded-lg px-2 min-h-[40px] text-[12px] font-semibold transition-colors ${
             value === o.value
               ? 'bg-[var(--card)] text-[var(--text)] shadow-sm'
               : 'text-[var(--text-faint)]'

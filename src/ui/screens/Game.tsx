@@ -167,7 +167,9 @@ export function Game({ onExit }: { onExit: () => void }) {
       {/* ---------------------------------------------------------- header */}
       <header className="flex-none safe-top border-b-[3px] border-[var(--ink)]" style={{ background: 'var(--world)' }}>
         <div className="max-w-lg mx-auto px-4 pt-3 pb-2.5 flex items-center gap-3">
-          <button onClick={onExit} className="h-9 w-9 -ml-1 rounded-full border-2 border-[var(--ink)] bg-[var(--card)] text-[var(--text)] flex items-center justify-center btn-3d" aria-label="All projects">
+          {/* 36px was a small thing to hit in a top corner with a thumb; 44px is
+              the size both Apple and Android recommend for a standalone control. */}
+          <button onClick={onExit} className="h-11 w-11 -ml-1 rounded-full border-2 border-[var(--ink)] bg-[var(--card)] text-[var(--text)] flex items-center justify-center btn-3d" aria-label="All projects">
             <ChevronLeft size={20} />
           </button>
           <div className="flex-1 min-w-0">
@@ -182,7 +184,7 @@ export function Game({ onExit }: { onExit: () => void }) {
           </div>
           <button
             onClick={() => setMoreOpen(true)}
-            className="h-9 w-9 rounded-full border-2 border-[var(--ink)] bg-[var(--card)] flex items-center justify-center text-[var(--text)] btn-3d"
+            className="h-11 w-11 rounded-full border-2 border-[var(--ink)] bg-[var(--card)] flex items-center justify-center text-[var(--text)] btn-3d"
             aria-label="More"
           >
             <MoreHorizontal size={20} />
@@ -193,7 +195,16 @@ export function Game({ onExit }: { onExit: () => void }) {
 
       {/* --------------------------------------------------------- content */}
       <main className="flex-1 overflow-y-auto">
-        <div className="max-w-lg mx-auto">
+        {/*
+         * One short entrance when the tab changes, and only one.
+         *
+         * Keyed on the tab, so React throws the old content away and the
+         * animation re-runs -- a 180ms fade and 6px rise, which is enough to
+         * say "this is a different screen" without anything flying in from
+         * the side. It is a transform and an opacity, so it stays on the
+         * compositor, and .fade-in is already in the reduced-motion block.
+         */}
+        <div key={tab} className="max-w-lg mx-auto fade-in">
           {tab === 'today' && (
             <TodayTab
               onGoTab={goTab}
@@ -815,7 +826,7 @@ function KennelTab() {
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as typeof sort)}
-          className="flex-none rounded-xl border border-[var(--line)] bg-[var(--card)] px-2 py-2 text-[12px] font-semibold"
+          className="flex-none rounded-xl border border-[var(--line)] bg-[var(--card)] px-2 min-h-[44px] text-[12px] font-semibold"
           aria-label="Sort"
         >
           {!project.sandbox && <option value="score">Score</option>}
@@ -825,7 +836,7 @@ function KennelTab() {
         {geneOptions.length > 0 && (
           <button
             onClick={() => setGeneOpen((v) => !v)}
-            className={`flex-none rounded-xl border px-2.5 py-2 text-[12px] font-semibold ${gene ? 'bg-[var(--brand)] text-white border-transparent' : 'bg-[var(--card)] border-[var(--line)]'}`}
+            className={`flex-none rounded-xl border px-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-[12px] font-semibold ${gene ? 'bg-[var(--brand)] text-white border-transparent' : 'bg-[var(--card)] border-[var(--line)]'}`}
             aria-label="Filter by gene"
           >
             <span className="inline-flex items-center gap-1"><Dna size={14} />{gene ? '1' : ''}</span>
