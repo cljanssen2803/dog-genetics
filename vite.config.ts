@@ -12,7 +12,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon.svg'],
+      includeAssets: ['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg'],
       manifest: {
         name: 'Dog Genetics — Breeding Simulator',
         short_name: 'Dog Genetics',
@@ -27,7 +27,11 @@ export default defineConfig({
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          // Android crops a maskable icon to a circle or a squircle and keeps
+          // only the middle of it, so this one is the same picture shrunk
+          // inside a wider field of the background colour. Pointed at the
+          // ordinary icon it used to lose the dog's nose and feet.
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
