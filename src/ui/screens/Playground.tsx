@@ -307,9 +307,9 @@ function BenchCard({
           {chosen && <Chip tone="info">{dog.sex === 'M' ? 'sire' : 'dam'}</Chip>}
         </div>
         <div className="text-[11px] text-[var(--text-faint)] truncate">{dog.breedLabel} · {look.lbs.toFixed(0)} lb</div>
-        <div className="text-[11.5px] font-semibold truncate">{look.colour.name}</div>
+        <div className="text-[12.5px] font-semibold truncate">{look.colour.name}</div>
         <div className="text-[11px] text-[var(--text-soft)] truncate">{look.coat.label}</div>
-        {look.carries.length > 0 && <div className="text-[10.5px] text-clay truncate">Carries {look.carries.slice(0, 3).join(', ')}</div>}
+        {look.carries.length > 0 && <div className="text-[12px] text-clay truncate">Carries {look.carries.slice(0, 3).join(', ')}</div>}
       </button>
       <button onClick={onExplain} className="text-[11px] text-[var(--brand)] font-semibold mt-1">
         Genes ›
@@ -352,7 +352,7 @@ function LitterView({
       }
     >
       {litter.lost.length > 0 && (
-        <div className="text-[11.5px] text-[var(--text-faint)] mb-2">{litter.lost.join(' · ')}</div>
+        <div className="text-[12.5px] text-[var(--text-faint)] mb-2">{litter.lost.join(' · ')}</div>
       )}
       {pups.length === 0 ? (
         <Empty>No puppies survived this one.</Empty>
@@ -395,7 +395,7 @@ function PupCard({
         >
           <DogPortrait dog={dog} fluid asleep={!awake} asAge={3} />
         </div>
-        <div className="min-h-[74px] mt-1.5 px-0.5">
+        <div className="min-h-[72px] mt-1.5 px-0.5">
           {awake ? (
             <>
               <div className="reveal-in text-[11px] text-[var(--text-soft)] leading-snug" style={{ animationDelay: '0ms' }}>
@@ -408,7 +408,7 @@ function PupCard({
                 <Chip tone={dog.sex === 'F' ? 'rare' : 'info'}>{dog.sex === 'F' ? '♀ a girl' : '♂ a boy'}</Chip>
                 <span className="display text-[14px] font-semibold truncate">{dog.name}</span>
               </div>
-              <div className="reveal-in text-[10.5px] text-[var(--text-faint)] mt-0.5" style={{ animationDelay: '1700ms' }}>
+              <div className="reveal-in text-[12px] text-[var(--text-faint)] mt-0.5" style={{ animationDelay: '1700ms' }}>
                 grows to about {look.lbs.toFixed(0)} lb · {look.ears.toLowerCase()}
                 {look.carries.length > 0 ? ` · carries ${look.carries.slice(0, 2).join(', ')}` : ''}
               </div>
@@ -447,12 +447,12 @@ function EarlierLitter({ pg, litter, onKeep, onExplain }: { pg: PlaygroundState;
             <button onClick={() => onExplain(p)}>
               <DogPortrait dog={p} size={92} asAge={BENCH_AGE} />
             </button>
-            <div className="text-[10.5px] truncate mt-0.5">{p.sex === 'F' ? '♀' : '♂'} {p.name}</div>
-            <div className="text-[10px] text-[var(--text-faint)] truncate">{resolveColor(p.genotype).name}</div>
+            <div className="text-[12px] truncate mt-0.5">{p.sex === 'F' ? '♀' : '♂'} {p.name}</div>
+            <div className="text-[12px] text-[var(--text-faint)] truncate">{resolveColor(p.genotype).name}</div>
             <button
               onClick={() => onKeep(p.id)}
               disabled={pg.bench.includes(p.id)}
-              className="text-[10.5px] font-semibold text-[var(--brand)] disabled:text-[var(--text-faint)]"
+              className="text-[12px] font-semibold text-[var(--brand)] disabled:text-[var(--text-faint)]"
             >
               {pg.bench.includes(p.id) ? 'on bench' : 'Keep'}
             </button>
@@ -513,7 +513,7 @@ function MakerSheet({ onClose, onMake }: { onClose: () => void; onMake: (breedKe
                 key={t.key}
                 onClick={() => toggle(t.key)}
                 title={t.blurb}
-                className={`rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${on ? 'bg-[var(--brand)] text-white border-transparent' : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--text-soft)]'}`}
+                className={`rounded-full border px-2.5 py-1 text-[12.5px] font-semibold ${on ? 'bg-[var(--brand)] text-white border-transparent' : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--text-soft)]'}`}
               >
                 {t.label}
               </button>
@@ -521,7 +521,7 @@ function MakerSheet({ onClose, onMake }: { onClose: () => void; onMake: (breedKe
           })}
         </div>
         {twists.length > 0 && (
-          <div className="text-[11.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
+          <div className="text-[12.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
             {twists.map((k) => PLAY_TWISTS.find((t) => t.key === k)?.blurb).join(' ')}
           </div>
         )}
@@ -568,7 +568,7 @@ function ExplainSheet({ pg, dog, onClose }: { pg: PlaygroundState; dog: Dog; onC
                   <span className="text-[12.5px] font-semibold">{locus.name}</span>
                   <span className="text-[12px] tabular-nums text-[var(--text-soft)]">{genopairSymbol(k, dog.genotype[k])}</span>
                 </div>
-                <div className="text-[11.5px] text-[var(--text-soft)]">Shows: {labelOf(k, shown).toLowerCase()}</div>
+                <div className="text-[12.5px] text-[var(--text-soft)]">Shows: {labelOf(k, shown).toLowerCase()}</div>
                 {sire && dam && (
                   <div className="text-[11px] text-[var(--text-faint)] tabular-nums">
                     {dam.name} {dam.genotype[k] ? genopairSymbol(k, dam.genotype[k]) : '?'} · {sire.name} {sire.genotype[k] ? genopairSymbol(k, sire.genotype[k]) : '?'}

@@ -292,7 +292,7 @@ function MateCard({
           <FactLine f={f} />
           <TemperamentLine f={f} />
           <LookLine f={f} />
-          <div className="text-[11.5px] text-[var(--text-soft)] leading-snug mt-1">
+          <div className="text-[12.5px] text-[var(--text-soft)] leading-snug mt-1">
             {project.sandbox ? (
               <>
                 Inbreeding {(preview.coi * 100).toFixed(1)}%
@@ -605,7 +605,7 @@ function PlanSheet({ open, onClose, onPreview }: { open: boolean; onClose: () =>
               <DogPortrait dog={p.dam} size={64} />
               <div className="flex-1 min-w-0">
                 <div className="display text-[15px] leading-tight">{p.dam.name}</div>
-                <div className="text-[11.5px] text-[var(--text-faint)]">
+                <div className="text-[12.5px] text-[var(--text-faint)]">
                   {options.length > 1 ? 'Two good sires. Your call.' : 'One clear choice.'}
                 </div>
               </div>
@@ -820,7 +820,7 @@ function OutsideSheet({
             </div>
           )}
           {results.length > 0 && gaps.length > 0 && !project.sandbox && (
-            <div className="text-[11.5px] text-[var(--text-faint)] mb-2 px-1">
+            <div className="text-[12.5px] text-[var(--text-faint)] mb-2 px-1">
               Your kennel most needs: {gaps.map((g) => g.text).join(' · ')}. Sorted by the best litter each could give you.
             </div>
           )}
@@ -875,7 +875,7 @@ function BigChoice({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; lab
       <Icon size={24} strokeWidth={1.8} className="flex-none text-[var(--brand)]" />
       <span className="flex-1 min-w-0">
         <span className="block display text-[15px]">{label}</span>
-        <span className="block text-[11.5px] text-[var(--text-faint)] leading-snug">{hint}</span>
+        <span className="block text-[12.5px] text-[var(--text-faint)] leading-snug">{hint}</span>
       </span>
       <span className="text-[var(--text-faint)]">›</span>
     </button>
@@ -898,12 +898,12 @@ function SampleLitter({ sample, size, cols, compact = false }: { sample: Dog[]; 
           <div key={pup.id} className="flex flex-col items-center min-w-0">
             <DogPortrait dog={pup} size={size} />
             {project.sandbox ? (
-              <div className="text-[10.5px] text-[var(--text-faint)] mt-1 truncate max-w-full">{pup.sex === 'F' ? '♀' : '♂'} {resolveColor(pup.genotype).name}</div>
+              <div className="text-[12px] text-[var(--text-faint)] mt-1 truncate max-w-full">{pup.sex === 'F' ? '♀' : '♂'} {resolveColor(pup.genotype).name}</div>
             ) : compact ? (
               <Pips hit={s.goalsHit} total={s.goalsTotal} hits={s.breakdown.map((b) => b.score >= 0.7)} size={5} maxWidth={size} className="mt-1" />
             ) : (
               <>
-                <div className="text-[10.5px] text-[var(--text-faint)] mt-1 truncate max-w-full">{pup.sex === 'F' ? '♀' : '♂'} {s.total}</div>
+                <div className="text-[12px] text-[var(--text-faint)] mt-1 truncate max-w-full">{pup.sex === 'F' ? '♀' : '♂'} {s.total}</div>
                 <Pips hit={s.goalsHit} total={s.goalsTotal} hits={s.breakdown.map((b) => b.score >= 0.7)} size={5} maxWidth={size} />
               </>
             )}
@@ -924,7 +924,7 @@ function MineCard({ kennel, dog, disabled, onBring }: { kennel: string; dog: Dog
         <DogPortrait dog={dog} size={84} />
         <div className="flex-1 min-w-0">
           <NameLine f={f} />
-          <div className="text-[11.5px] text-clay font-semibold">From {kennel}</div>
+          <div className="text-[12.5px] text-clay font-semibold">From {kennel}</div>
           <FactLine f={f} />
           <LookLine f={f} />
           <FactChips f={f} standardName={project.standard.name} />
@@ -985,7 +985,7 @@ function OutsideCard({
           <TemperamentLine f={f} />
           <LookLine f={f} />
           {f.carries.length > 0 && (
-            <div className="text-[11.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
+            <div className="text-[12.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
           )}
           <FactChips f={f} standardName={project.standard.name} />
         </div>

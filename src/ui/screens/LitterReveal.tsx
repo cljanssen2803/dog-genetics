@@ -102,7 +102,7 @@ export function LitterRevealSheet({
         ))}
       </div>
       {litters.length > 1 && (
-        <p className="text-[11.5px] text-[var(--text-faint)] mt-4 text-center">
+        <p className="text-[12.5px] text-[var(--text-faint)] mt-4 text-center">
           Litter {index + 1} of {litters.length}
         </p>
       )}
@@ -141,10 +141,10 @@ function PuppyReveal({
       >
         <DogPortrait dog={puppy} fluid asleep={!awake} asAge={3} />
       </div>
-      <div className="min-h-[58px] mt-1.5 px-0.5">
+      <div className="min-h-[56px] mt-1.5 px-0.5">
         {awake ? (
           <>
-            <div className="reveal-in text-[11.5px] text-[var(--text-soft)] leading-snug" style={{ animationDelay: '0ms' }}>
+            <div className="reveal-in text-[12.5px] text-[var(--text-soft)] leading-snug" style={{ animationDelay: '0ms' }}>
               {coat.label}
             </div>
             <div className="reveal-in text-[12.5px] font-semibold leading-snug" style={{ animationDelay: '650ms' }}>
@@ -156,7 +156,7 @@ function PuppyReveal({
             </div>
             <div className="reveal-in mt-1" style={{ animationDelay: '1700ms' }}>
               <Pips hit={score.goalsHit} total={score.goalsTotal} hits={score.breakdown.map((b) => b.score >= 0.7)} size={5} maxWidth={150} />
-              <span className="text-[10.5px] text-[var(--text-faint)] ml-1.5">{standardName} {score.total}</span>
+              <span className="text-[12px] text-[var(--text-faint)] ml-1.5">{standardName} {score.total}</span>
             </div>
           </>
         ) : (

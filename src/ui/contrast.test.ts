@@ -88,3 +88,69 @@ describe('palette contrast', () => {
     expect(luminance(token('--color-coral-deep'))).toBeLessThan(luminance(token('--color-coral')));
   });
 });
+
+/**
+ * AND THE SAME SUMS FOR DARK MODE.
+ *
+ * The block above reads the FIRST definition of each token, which is always
+ * the light one -- that was deliberate, and it meant the dark theme was never
+ * checked at all. Measuring the real rendered page found 39 failing pieces of
+ * text in dark against 1 in light, the worst being the carrier-gene line at
+ * 1.89:1 where 4.5:1 is the floor. In a breeding game that is the single most
+ * important line on a dog's card, and it was effectively invisible.
+ *
+ * So: the same arithmetic, against the dark values.
+ */
+
+/** Everything inside the `prefers-color-scheme: dark` block, braces balanced. */
+function darkBlock(): string {
+  const start = css.indexOf('@media (prefers-color-scheme: dark)');
+  if (start < 0) throw new Error('index.css has no dark-mode block');
+  let depth = 0;
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}' && --depth === 0) return css.slice(start, i);
+  }
+  throw new Error('the dark-mode block is never closed');
+}
+
+const DARK = darkBlock();
+
+/**
+ * A token's value as dark mode actually sees it: the dark override when there
+ * is one, otherwise the light value carries through unchanged -- which is
+ * exactly how the four chromatic text colours came to be unreadable.
+ */
+function darkToken(name: string): string {
+  // Last one wins, the way the browser resolves it -- two definitions of the
+  // same token inside the block would otherwise test the one that loses.
+  const all = [...DARK.matchAll(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{3,8})`, 'g'))];
+  return all.length ? all[all.length - 1][1] : token(name);
+}
+
+const DARK_PAIRS: { label: string; fg: string; bg: string; need: number }[] = [
+  { label: 'body text on a dark card', fg: '--text', bg: '--card', need: 4.5 },
+  { label: 'soft text on a dark card', fg: '--text-soft', bg: '--card', need: 4.5 },
+  { label: 'faint text on a dark card', fg: '--text-faint', bg: '--card', need: 4.5 },
+  { label: 'faint text on the dark page', fg: '--text-faint', bg: '--bg', need: 4.5 },
+
+  // The four hues that are used as text. These are the ones that were wrong.
+  { label: 'carrier text on a dark card', fg: '--color-clay', bg: '--card', need: 4.5 },
+  { label: 'positive text on a dark card', fg: '--color-moss', bg: '--card', need: 4.5 },
+  { label: 'danger text on a dark card', fg: '--color-berry', bg: '--card', need: 4.5 },
+  { label: 'title text on a dark card', fg: '--color-rust-deep', bg: '--card', need: 4.5 },
+];
+
+describe('palette contrast in dark mode', () => {
+  for (const pair of DARK_PAIRS) {
+    it(`${pair.label} reads at ${pair.need}:1 or better`, () => {
+      const fg = darkToken(pair.fg);
+      const bg = darkToken(pair.bg);
+      const measured = ratio(fg, bg);
+      expect(
+        measured,
+        `${pair.label}: ${fg} on ${bg} is ${measured.toFixed(2)}:1, needs ${pair.need}:1`,
+      ).toBeGreaterThanOrEqual(pair.need);
+    });
+  }
+});

@@ -81,7 +81,7 @@ export function ShowSheet({ onClose, focusDogId }: { onClose: () => void; focusD
                         <NameLine f={f} />
                         <FactLine f={f} />
                         <LookLine f={f} />
-                        <div className="text-[11.5px] text-[var(--text-faint)]">
+                        <div className="text-[12.5px] text-[var(--text-faint)]">
                           {project.standard.name} {f.score}
                           {dog.showPoints ? ` · ${dog.showPoints} show points` : ''}
                         </div>
@@ -89,7 +89,7 @@ export function ShowSheet({ onClose, focusDogId }: { onClose: () => void; focusD
                     );
                   })()}
                   {!eligibility.ok && (
-                    <div className="text-[11.5px] text-[var(--text-faint)] mt-0.5">{eligibility.reason}</div>
+                    <div className="text-[12.5px] text-[var(--text-faint)] mt-0.5">{eligibility.reason}</div>
                   )}
                   {eligibility.ok && eligibility.showClass && (
                     <Chip className="mt-1">{CLASS_LABEL[eligibility.showClass]} class</Chip>

@@ -183,7 +183,7 @@ function PedigreeBox({
   const { project } = useGame();
   if (!node?.dog) {
     return (
-      <div className="rounded-lg border border-dashed border-[var(--line)] px-2 py-2 text-[10.5px] text-[var(--text-faint)] text-center">
+      <div className="rounded-lg border border-dashed border-[var(--line)] px-2 py-2 text-[12px] text-[var(--text-faint)] text-center">
         unknown
       </div>
     );
@@ -198,7 +198,7 @@ function PedigreeBox({
       <div className="flex items-center gap-1.5">
         <DogPortrait dog={dog} size={30} framed={false} />
         <div className="min-w-0">
-          <div className="text-[11.5px] font-semibold truncate">
+          <div className="text-[12.5px] font-semibold truncate">
             {f.titles.length > 0 && <span className="text-rust-deep">{f.titles[f.titles.length - 1]} </span>}
             {f.name} {f.sexSymbol}
           </div>
@@ -265,7 +265,7 @@ export function AnalyticsTab() {
               </span>
               <div className="flex-1">
                 <div className="text-[12.5px] font-medium">{c.label}</div>
-                <div className="text-[11.5px] text-[var(--text-soft)]">{c.detail}</div>
+                <div className="text-[12.5px] text-[var(--text-soft)]">{c.detail}</div>
               </div>
             </div>
           ))}
@@ -367,7 +367,7 @@ export function AnalyticsTab() {
               </div>
             ))
           )}
-          <p className="text-[11.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
+          <p className="text-[12.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
             Carriers are healthy. The aim is not to reach zero — that would throw away too many good
             dogs — but to keep the frequency low enough that you always have clear mates available.
           </p>
@@ -384,7 +384,7 @@ export function AnalyticsTab() {
                   <span className="text-[13px] font-semibold">{d.title}</span>
                 </div>
                 <p className="text-[12px] text-[var(--text-soft)] leading-relaxed">{d.blurb}</p>
-                <p className="text-[11.5px] text-[var(--text-faint)] mt-0.5">
+                <p className="text-[12.5px] text-[var(--text-faint)] mt-0.5">
                   First seen in {d.dogName}, year {(d.month / 12).toFixed(1)}.
                 </p>
               </div>
@@ -468,7 +468,7 @@ function Chart({
           <circle key={i} cx={x(i)} cy={y(v)} r="2.4" fill={color} />
         ))}
       </svg>
-      <div className="flex justify-between text-[10px] text-[var(--text-faint)]">
+      <div className="flex justify-between text-[12px] text-[var(--text-faint)]">
         <span>{labels[0]}</span>
         <span>{labels[labels.length - 1]}</span>
       </div>

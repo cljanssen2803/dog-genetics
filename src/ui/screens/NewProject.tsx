@@ -598,7 +598,7 @@ export function BreedPicker({
           <button
             key={g}
             onClick={() => setGroup(g)}
-            className={`flex-none rounded-full border px-3 py-1.5 text-[11.5px] font-medium whitespace-nowrap ${
+            className={`flex-none rounded-full border px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap ${
               group === g
                 ? 'bg-[var(--brand)] text-white border-transparent'
                 : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--text-soft)]'

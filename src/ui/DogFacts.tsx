@@ -170,7 +170,7 @@ export function describeDog(dog: Dog, project: Project): DogFacts {
 /** "2 yr 4 mo · 17.6 lb · Rat Terrier type" */
 export function FactLine({ f, className = '' }: { f: DogFacts; className?: string }) {
   return (
-    <div className={`text-[11.5px] text-[var(--text-faint)] leading-snug ${className}`}>
+    <div className={`text-[12.5px] text-[var(--text-faint)] leading-snug ${className}`}>
       {f.age} · {f.grown ? f.adultWeight : `${f.weight} now, adult ${f.adultWeight}`} · {f.sizeBand.toLowerCase()} · {f.breed}
     </div>
   );
@@ -179,7 +179,15 @@ export function FactLine({ f, className = '' }: { f: DogFacts; className?: strin
 /** "Apricot · Wiry coat with beard and eyebrows · Erect ears" */
 export function LookLine({ f, className = '' }: { f: DogFacts; className?: string }) {
   return (
-    <div className={`text-[11.5px] text-[var(--text-soft)] leading-snug truncate ${className}`}>
+    /*
+     * Two lines, not one truncated line.
+     *
+     * This is what the dog LOOKS like -- colour, coat, ears -- which in a
+     * genetics game is the whole point of the card. Clipping it to one line
+     * reliably threw away the ears and half the coat ("Wiry coat wit..."),
+     * so the half that got cut was usually the half worth reading.
+     */
+    <div className={`text-[12.5px] text-[var(--text-soft)] leading-snug line-clamp-2 ${className}`}>
       {f.colour} · {f.coat} · {f.ears}
     </div>
   );
@@ -189,7 +197,7 @@ export function LookLine({ f, className = '' }: { f: DogFacts; className?: strin
 export function TemperamentLine({ f, className = '' }: { f: DogFacts; className?: string }) {
   const stars = (v: number) => '★'.repeat(scoreToStars(v)) + '☆'.repeat(5 - scoreToStars(v));
   return (
-    <div className={`text-[11.5px] text-[var(--text-soft)] leading-snug ${className}`}>
+    <div className={`text-[12.5px] text-[var(--text-soft)] leading-snug ${className}`}>
       {f.grown ? (
         <>
           Calm {f.calm} · Trainable {f.trainable} · Prey drive {f.preyDrive}
@@ -219,7 +227,7 @@ export function FactChips({
         <span className="inline-flex items-center gap-2 min-w-0 max-w-full">
           <Rosette score={f.score} size={40} />
           <span className="flex flex-col min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-faint)] truncate">{standardName}</span>
+            <span className="text-[12px] text-[var(--text-faint)] truncate">{standardName}</span>
             <Pips hit={f.goalsHit} total={f.goalsTotal} hits={f.goalPips} size={6} maxWidth={170} />
           </span>
         </span>

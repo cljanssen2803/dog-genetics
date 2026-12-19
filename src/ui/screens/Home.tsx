@@ -164,7 +164,7 @@ export function Home({
           Backup and restore
         </Button>
 
-        <p className="text-[11.5px] text-[var(--text-faint)] mt-6 leading-relaxed text-center">
+        <p className="text-[12.5px] text-[var(--text-faint)] mt-6 leading-relaxed text-center">
           Everything is stored on this device only. Nothing is uploaded anywhere.
         </p>
       </div>

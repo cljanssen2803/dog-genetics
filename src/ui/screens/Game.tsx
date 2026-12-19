@@ -172,7 +172,7 @@ export function Game({ onExit }: { onExit: () => void }) {
           </button>
           <div className="flex-1 min-w-0">
             <div className="display text-[22px] truncate leading-tight text-[var(--on-world)]">{project.name}</div>
-            <div className="inline-block mt-1 rounded-md border-2 border-[var(--ink)] bg-[var(--card)] px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide tabular text-[var(--text)]">
+            <div className="inline-block mt-1 rounded-md border-2 border-[var(--ink)] bg-[var(--card)] px-2 py-0.5 text-[12px] font-semibold tabular text-[var(--text)]">
               Year {(project.month / 12).toFixed(1)} · Gen {project.generation} · Kennel{' '}
               {kennelCount(project)}{project.sandbox ? '' : `/${project.kennelCapacity}`}
               {activeDogs(project).length > kennelCount(project)
@@ -223,7 +223,7 @@ export function Game({ onExit }: { onExit: () => void }) {
                 style={on ? { background: 'var(--world)' } : undefined}
               >
                 <t.icon size={22} strokeWidth={on ? 2.6 : 1.8} />
-                <span className="text-[10px] font-bold">{t.label}</span>
+                <span className="text-[12px] font-bold">{t.label}</span>
               </button>
             );
           })}
@@ -235,7 +235,7 @@ export function Game({ onExit }: { onExit: () => void }) {
             aria-label="Advance time"
           >
             <FastForward size={22} strokeWidth={2.2} />
-            <span className="text-[10px] font-semibold">Time</span>
+            <span className="text-[12px] font-semibold">Time</span>
           </button>
         </div>
       </nav>
@@ -564,7 +564,7 @@ function WishList({ onOpenDog }: { onOpenDog: (dog: Dog) => void }) {
             </span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-semibold">{c.label}</span>
-              <span className="block text-[11.5px] text-[var(--text-soft)] leading-snug">{c.detail}</span>
+              <span className="block text-[12.5px] text-[var(--text-soft)] leading-snug">{c.detail}</span>
             </span>
           </div>
         ))}
@@ -589,7 +589,7 @@ function Row({ icon: Icon, label, hint, onClick }: { icon: LucideIcon; label: st
       <Icon size={20} strokeWidth={1.9} className="flex-none text-[var(--brand)]" />
       <span className="flex-1 min-w-0">
         <span className="block text-[13.5px] font-semibold">{label}</span>
-        {hint && <span className="block text-[11.5px] text-[var(--text-faint)] truncate">{hint}</span>}
+        {hint && <span className="block text-[12.5px] text-[var(--text-faint)] truncate">{hint}</span>}
       </span>
       <ChevronRight size={16} className="text-[var(--text-faint)]" />
     </button>
@@ -841,7 +841,7 @@ function KennelTab() {
           <div className="scroll-x flex gap-1.5 pb-1">
             <button
               onClick={() => setGene(null)}
-              className={`flex-none rounded-full border px-3 py-1.5 text-[11.5px] font-semibold whitespace-nowrap ${
+              className={`flex-none rounded-full border px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap ${
                 gene === null
                   ? 'bg-[var(--brand)] text-white border-transparent'
                   : 'bg-[var(--bg-2)] border-[var(--line)] text-[var(--text-soft)]'
@@ -853,7 +853,7 @@ function KennelTab() {
               <button
                 key={option.label}
                 onClick={() => setGene(gene === option.label ? null : option.label)}
-                className={`flex-none rounded-full border px-3 py-1.5 text-[11.5px] font-semibold whitespace-nowrap ${
+                className={`flex-none rounded-full border px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap ${
                   gene === option.label
                     ? 'bg-[var(--brand)] text-white border-transparent'
                     : option.prized
@@ -1028,7 +1028,7 @@ function GenerationReportSheet({
               · {s}
             </p>
           ))}
-          <p className="text-[11.5px] text-[var(--text-faint)] mt-2">
+          <p className="text-[12.5px] text-[var(--text-faint)] mt-2">
             These are suggestions, not instructions. It is your programme.
           </p>
         </Card>

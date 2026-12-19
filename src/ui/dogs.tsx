@@ -78,10 +78,22 @@ export function DogCard({
   const f = useMemo(() => describeDog(dog, project), [dog, project, project.month]);
 
   return (
-    <Card onClick={onOpen ? () => onOpen(dog) : undefined} className="mb-2">
-      <div className="flex gap-3">
+    /*
+     * LAYOUT: the dog leads.
+     *
+     * This card used to be a full sticker -- 2px ink outline, 4px hard
+     * shadow -- repeated eighteen times down the kennel, with a 104px dog
+     * tucked in the corner of it. Six decorated things surrounded the one
+     * thing the game is actually about, so nothing led and the eye had
+     * nowhere to land.
+     *
+     * Now the card is quiet and the dog is 132px. Same information, same
+     * order; the weight has just moved off the chrome and onto the animal.
+     */
+    <Card onClick={onOpen ? () => onOpen(dog) : undefined} className="mb-2" quiet>
+      <div className="flex gap-3 items-center">
         <div className="flex-none">
-          <DogPortrait dog={dog} size={104} />
+          <DogPortrait dog={dog} size={132} />
         </div>
 
         <div className="flex-1 min-w-0">
@@ -91,7 +103,7 @@ export function DogCard({
           <LookLine f={f} />
 
           {f.carries.length > 0 && (
-            <div className="text-[11.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
+            <div className="text-[12.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
           )}
 
           {showScore ? (
@@ -237,7 +249,7 @@ export function DogDetailSheet({
             if (ok) say(`${dog.name}'s description copied.`);
             else setExportText(text);
           }}
-          className="text-[11.5px] text-[var(--text-faint)] underline"
+          className="text-[12.5px] text-[var(--text-faint)] underline"
         >
           Copy description{nerdMode ? ' + genotype' : ''}
         </button>
@@ -493,7 +505,7 @@ export function DogDetailSheet({
                 ))
               )}
               {nerdMode && pendingQuirks(dog.genotype, ageMonths(dog, project.month)).length > 0 && (
-                <p className="text-[11.5px] text-[var(--text-faint)] mt-2">
+                <p className="text-[12.5px] text-[var(--text-faint)] mt-2">
                   Not yet shown (Nerd Mode):{' '}
                   {pendingQuirks(dog.genotype, ageMonths(dog, project.month))
                     .map((q) => q.gene)

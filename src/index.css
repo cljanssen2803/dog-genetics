@@ -102,7 +102,16 @@
   --on-world: var(--color-paper);
 }
 
-[data-world='kennel'] { --world: var(--color-peri); --world-soft: #e8ebfc; }
+/*
+ * The kennel's periwinkle, deepened.
+ *
+ * It was --color-peri (#6675e8) carrying cream text, which measures 3.83:1
+ * where 4.5:1 is the floor -- the one contrast failure left in light mode,
+ * and it sat on the selected tab, which is on screen the whole game. This
+ * is the same hue taken down until cream clears 4.9:1, still clearly
+ * periwinkle and still distinct from the indigo of the Today world.
+ */
+[data-world='kennel'] { --world: #5563d2; --world-soft: #e8ebfc; }
 /* Breed sits between Today's indigo and the Kennel's periwinkle: a lighter
    periwinkle. Teal is kept for small accents only. */
 /* Breed and Play are light enough that cream text on them fails to read
@@ -118,7 +127,8 @@
     --card: #2e2f45;
     --text: #f6f1e8;
     --text-soft: #c9c5d6;
-    --text-faint: #918fa8;
+    /* Was #918fa8, which measured 4.16:1 on a dark card. This clears 5:1. */
+    --text-faint: #a2a0b9;
     --line: #42445c;
     --brand: #a9b1f5;
     --brand-2: #99a2ee;
@@ -132,6 +142,34 @@
   [data-world='breed'] { --world: #5563cc; --world-soft: #30335a; --on-world: #f6f1e8; }
   [data-world='puppies'] { --world: #b5891a; --world-soft: #443a1e; --on-world: #1c1d2e; }
   [data-world='play'] { --world: #c04d3f; --world-soft: #46302c; --on-world: #f6f1e8; }
+
+  /*
+   * The four colours below are used as TEXT (text-clay, text-moss, text-berry,
+   * text-rust-deep). Light mode picked them against cream paper and they were
+   * never re-picked for a dark card, so "Carries long coat" was landing at
+   * 1.89:1 where 4.5:1 is the floor -- effectively invisible. These are the
+   * same four hues lifted until each clears 4.5:1 on --card (#2e2f45).
+   */
+  :root {
+    --color-clay: #a8b0ee;
+    --color-moss: #4ec7c4;
+    --color-berry: #f5a195;
+    --color-rust-deep: #e3b949;
+  }
+}
+
+/*
+ * Keyboard focus.
+ *
+ * Tailwind's reset clears the browser's own focus ring and nothing in this
+ * project ever put one back, so tabbing through the game showed nothing at
+ * all. :focus-visible means mouse and touch users never see it -- it only
+ * appears for keyboard and switch users, who are the ones who need it.
+ */
+:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 html,
@@ -181,6 +219,26 @@ nav,
   border-radius: 16px;
   box-shadow: 4px 4px 0 var(--ink);
 }
+/*
+ * A QUIET row, for things that repeat.
+ *
+ * The sticker above is the house style and it stays -- but it was on every
+ * one of the eighteen dogs in the kennel at once, so it had stopped saying
+ * "this one matters" and started saying nothing at all. Repeated rows get
+ * this instead: the same shape, a hairline instead of an outline, and no
+ * hard shadow. The sticker is then free to mark the things that actually
+ * lead, like the "do this next" card and the primary buttons.
+ */
+.card-quiet {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: none;
+}
+.card-quiet:active {
+  background: var(--bg-2);
+}
+
 /* A tilted sticker, for the odd card that should look stuck on. */
 .tilt-l { transform: rotate(-1.2deg); }
 .tilt-r { transform: rotate(1deg); }
@@ -323,7 +381,10 @@ nav,
   .sheet-in,
   .fade-in,
   .wagging,
-  .confetti {
+  .confetti,
+  .reveal-in {
+    /* "none" is safe here: every one of these animates IN to its normal
+       state, so cancelling it leaves the content visible, not hidden. */
     animation: none;
   }
 }

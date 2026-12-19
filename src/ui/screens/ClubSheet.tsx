@@ -123,7 +123,7 @@ export function ClubSheet({ proposal, onClose }: { proposal: ClubProposal; onClo
         </Card>
       </Section>
 
-      <p className="text-[11.5px] text-[var(--text-soft)] leading-relaxed px-1">
+      <p className="text-[12.5px] text-[var(--text-soft)] leading-relaxed px-1">
         This is how real breeds drift. Most standards were rewritten around the dogs people already
         had, and most of the colours a breed "always" had were once a fashion somebody fought.
       </p>

@@ -72,7 +72,7 @@ export function ExpertSheet({ onClose }: { onClose: () => void }) {
           </Card>
         ))}
 
-        <p className="text-[11.5px] text-[var(--text-faint)] leading-relaxed px-1">
+        <p className="text-[12.5px] text-[var(--text-faint)] leading-relaxed px-1">
           This is worked out from your actual dogs and the same litter simulations the pairing screen
           uses. It is advice, not instruction — the expert has never been wrong about genetics and has
           been wrong about plenty of dogs.

@@ -418,7 +418,7 @@ export function WantRow({
   return (
     <Card className="mb-2">
       <div className="text-[13px] font-semibold">{label}</div>
-      {hint && <div className="text-[11.5px] text-[var(--text-faint)] mb-2 leading-snug">{hint}</div>}
+      {hint && <div className="text-[12.5px] text-[var(--text-faint)] mb-2 leading-snug">{hint}</div>}
       <Segmented
         value={want}
         onChange={onWant}
@@ -482,7 +482,7 @@ export function DifficultyBar({ difficulty }: { difficulty: ReturnType<typeof as
     <div className="flex items-center gap-2">
       <span className="text-[12px] font-semibold text-[var(--text-soft)]">Difficulty</span>
       <Chip tone={tone}>{difficulty.level}</Chip>
-      <span className="text-[11.5px] text-[var(--text-soft)] truncate">
+      <span className="text-[12.5px] text-[var(--text-soft)] truncate">
         {conflicts === 0
           ? 'nothing fights itself'
           : `${conflicts} thing${conflicts === 1 ? '' : 's'} pulling against each other`}
@@ -529,7 +529,7 @@ export function DifficultyPanel({
             </div>
           ))
         )}
-        <p className="text-[11.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
+        <p className="text-[12.5px] text-[var(--text-faint)] mt-2 leading-relaxed">
           Difficult is not the same as impossible. The game never blocks an unusual combination — it
           only warns you that it will take longer.
         </p>

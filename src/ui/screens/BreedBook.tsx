@@ -177,7 +177,7 @@ export function BreedBookSheet({ onClose }: { onClose: () => void }) {
             {retro.founders.map((d) => (
               <div key={d.id} className="flex-none w-[84px] text-center">
                 <DogPortrait dog={d} size={84} />
-                <div className="text-[10.5px] mt-0.5 truncate">{d.name}</div>
+                <div className="text-[12px] mt-0.5 truncate">{d.name}</div>
                 <div className="text-[9.5px] text-[var(--text-faint)] truncate">{d.status === 'deceased' ? '†' : ''} {project.sandbox ? '' : scoreDog(d, project.standard).total}</div>
               </div>
             ))}
@@ -187,7 +187,7 @@ export function BreedBookSheet({ onClose }: { onClose: () => void }) {
             {retro.bestNow.map((d) => (
               <div key={d.id} className="flex-none w-[84px] text-center">
                 <DogPortrait dog={d} size={84} />
-                <div className="text-[10.5px] mt-0.5 truncate">{d.name}</div>
+                <div className="text-[12px] mt-0.5 truncate">{d.name}</div>
                 <div className="text-[9.5px] text-moss truncate">{project.sandbox ? '' : scoreDog(d, project.standard).total}</div>
               </div>
             ))}
@@ -297,7 +297,7 @@ export function MilestoneSheet({ milestones, onClose }: { milestones: Milestone[
                 return d ? (
                   <div key={id} className="flex-none text-center w-[72px]">
                     <DogPortrait dog={d} size={72} />
-                    <div className="text-[10.5px] truncate">{d.name}</div>
+                    <div className="text-[12px] truncate">{d.name}</div>
                   </div>
                 ) : null;
               })}

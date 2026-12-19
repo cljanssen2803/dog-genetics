@@ -68,16 +68,26 @@ export function Card({
   children,
   className = '',
   onClick,
+  quiet = false,
 }: {
   children: ReactNode;
   className?: string;
   onClick?: () => void;
+  /**
+   * Quiet cards are for things that REPEAT -- the eighteen dogs in a kennel,
+   * a list of litters. They keep the shape but drop the ink outline and the
+   * hard shadow, so the full sticker treatment is left free to mark the one
+   * or two things on a screen that actually lead.
+   */
+  quiet?: boolean;
 }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
       onClick={onClick}
-      className={`card p-3 text-left w-full ${onClick ? 'active:scale-[0.99] transition-transform' : ''} ${className}`}
+      className={`${quiet ? 'card-quiet' : 'card'} p-3 text-left w-full ${
+        onClick ? 'active:scale-[0.99] transition-transform' : ''
+      } ${className}`}
     >
       {children}
     </Tag>
@@ -206,7 +216,14 @@ export function Chip({
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border border-[var(--ink)] px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide whitespace-nowrap ${tones[tone]} ${className}`}
+      /*
+       * Was: 10.5px, bold, UPPERCASE, letter-spaced, with a 2px ink outline.
+       * The underlying strings are already written in sentence case ("Von
+       * Willebrand disease", "not breeding"), so the shouting was purely
+       * decorative -- and at 10.5px it was under the readable floor too.
+       * Now: 12px, medium weight, as written, on a hairline.
+       */
+      className={`inline-flex items-center gap-1 rounded-md border border-[var(--line)] px-2 py-[3px] text-[12px] font-medium whitespace-nowrap ${tones[tone]} ${className}`}
     >
       {children}
     </span>
@@ -256,14 +273,14 @@ export function Pips({
   const dots = hits ?? Array.from({ length: total }, (_, i) => i < hit);
   if (maxWidth !== undefined && total * (size + 3) + 26 > maxWidth) {
     return (
-      <span className={`text-[10.5px] font-bold text-[var(--text-faint)] tabular-nums ${className}`} title={`${hit} of ${total} goals hit`}>
+      <span className={`text-[12px] font-bold text-[var(--text-faint)] tabular-nums ${className}`} title={`${hit} of ${total} goals hit`}>
         {hit}/{total} goals
       </span>
     );
   }
   return (
     <span
-      className={`inline-flex items-center gap-[3px] ${className}`}
+      className={`inline-flex items-center gap-1 ${className}`}
       role="img"
       aria-label={`${hit} of ${total} goals hit`}
       title={`${hit} of ${total} goals hit`}
@@ -275,7 +292,7 @@ export function Pips({
           className={`rounded-full ${on ? 'bg-[var(--brand)]' : 'bg-[var(--line)]'}`}
         />
       ))}
-      <span className="text-[10.5px] font-bold text-[var(--text-faint)] ml-0.5 tabular-nums">
+      <span className="text-[12px] font-bold text-[var(--text-faint)] ml-0.5 tabular-nums">
         {hit}/{total}
       </span>
     </span>
@@ -326,7 +343,7 @@ export function TraitBar({
           />
         ) : null}
         <div
-          className="absolute h-full w-[3px] rounded-full"
+          className="absolute h-full w-1 rounded-full"
           style={{ left: `calc(${Math.max(0, Math.min(100, value))}% - 1.5px)`, background: colors[tone] }}
         />
       </div>
@@ -474,7 +491,7 @@ export function Toast({
               action.onPress();
               onDone();
             }}
-            className="flex-none rounded-lg border-2 border-[var(--bg)] px-3 py-1.5 text-[12.5px] font-bold uppercase tracking-wide"
+            className="flex-none rounded-lg border-2 border-[var(--bg)] px-3 py-1.5 text-[13px] font-semibold"
           >
             {action.label}
           </button>
@@ -539,8 +556,8 @@ export function Intro({ id, children }: { id: string; children: ReactNode }) {
   };
   if (seen && !open) {
     return (
-      <button onClick={() => setOpen(true)} className="text-[11.5px] text-[var(--text-faint)] mb-3 inline-flex items-center gap-1" aria-label="Explain this">
-        <span className="inline-flex w-4 h-4 rounded-full border border-[var(--line)] items-center justify-center text-[10px] font-bold">?</span>
+      <button onClick={() => setOpen(true)} className="text-[12.5px] text-[var(--text-faint)] mb-3 inline-flex items-center gap-1" aria-label="Explain this">
+        <span className="inline-flex w-4 h-4 rounded-full border border-[var(--line)] items-center justify-center text-[12px] font-bold">?</span>
         What is this?
       </button>
     );
@@ -548,7 +565,7 @@ export function Intro({ id, children }: { id: string; children: ReactNode }) {
   return (
     <div className="card p-3 mb-3">
       <div className="text-[12.5px] leading-relaxed text-[var(--text-soft)] space-y-2">{children}</div>
-      <button onClick={dismiss} className="text-[11.5px] font-semibold text-[var(--brand)] mt-2">
+      <button onClick={dismiss} className="text-[12.5px] font-semibold text-[var(--brand)] mt-2">
         Got it
       </button>
     </div>

@@ -321,7 +321,7 @@ export function Lab({
                 Breed a whole line like this
               </Button>
             )}
-            <p className="text-[11.5px] text-[var(--text-soft)] mt-2 text-center leading-relaxed">
+            <p className="text-[12.5px] text-[var(--text-soft)] mt-2 text-center leading-relaxed">
               Either way you start with {plan.map((k) => BREED_BY_KEY[k].name).join(' and ')} founders and
               this wish list as your goal.
               {goal === undefined && (

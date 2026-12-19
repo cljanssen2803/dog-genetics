@@ -107,7 +107,7 @@ function Gallery() {
             <div key={key} className="card p-1">
               <DogSprite dog={dog} size={size} asAge={asAge} />
               <div className="text-[12.5px] font-semibold mt-1">{breed.name}</div>
-              <div className="text-[10.5px] text-[var(--text-faint)] leading-snug">
+              <div className="text-[12px] text-[var(--text-faint)] leading-snug">
                 {lbs.toFixed(0)} lb · {colour.name}
                 <br />
                 {coat.label}

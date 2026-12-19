@@ -85,7 +85,7 @@ export function BreedGallerySheet({ onClose }: { onClose: () => void }) {
               {breed.custom && <YoursBadge />}
               <DogSprite dog={dog} size={150} fluid asAge={age === 'puppy' ? 3 : 30} />
               <div className="text-[12.5px] font-semibold mt-1 leading-tight">{breed.name}</div>
-              <div className="text-[10.5px] text-[var(--text-faint)]">
+              <div className="text-[12px] text-[var(--text-faint)]">
                 {breed.group} · {breed.weight} lb
               </div>
             </Card>

@@ -264,7 +264,7 @@ function PuppyCard({ puppy, onOpen }: { puppy: Dog; onOpen: (dog: Dog) => void }
           <DogPortrait dog={puppy} size={54} />
           <div className="flex-1">
             <div className="text-[13.5px] font-semibold">{puppy.name}</div>
-            <div className="text-[11.5px] text-[var(--text-faint)]">Placed in a pet home</div>
+            <div className="text-[12.5px] text-[var(--text-faint)]">Placed in a pet home</div>
           </div>
         </div>
       </Card>
@@ -287,7 +287,7 @@ function PuppyCard({ puppy, onOpen }: { puppy: Dog; onOpen: (dog: Dog) => void }
           <TemperamentLine f={f} />
           <LookLine f={f} />
           {f.carries.length > 0 && (
-            <div className="text-[11.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
+            <div className="text-[12.5px] text-clay truncate">Carries {f.carries.slice(0, 4).join(', ')}</div>
           )}
           <FactChips
             f={f}
